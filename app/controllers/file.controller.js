@@ -12,7 +12,7 @@ const s3 = new S3Client({
 });
 
 exports.streamFileFromS3 = async (req, res) => {
-  const key = req.query.key; // NOT req.params.key
+  const key = req.query.key;
 
   if (!key) {
     return res.status(400).json({ message: "Missing file key in query." });
