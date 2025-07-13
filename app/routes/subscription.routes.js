@@ -1,0 +1,60 @@
+const express = require("express");
+const router = express.Router();
+const { authJwt } = require("../middlewares");
+const upload = require("../middlewares/fileUpload");
+const subscriptionController = require("../controllers/subscription.controller");
+
+// User subscribes to a library (creates unpaid subscription)
+router.post(
+  "/library/:libraryId",
+  [authJwt.verifyToken, authJwt.checkStudent],
+  subscriptionController.createSubscription
+);
+
+// Student submits payment proof with image upload
+router.put(
+  "/:subscriptionId/payment-proof",
+  [
+    authJwt.verifyToken,
+    authJwt.checkStudent,
+    upload.singleToS3("paymentProofImage"),
+  ],
+  subscriptionController.submitPaymentProof
+);
+
+// Admin views all pending payment submissions
+router.get(
+  "/pending-payments",
+  [authJwt.verifyToken, authJwt.checkAdmin],
+  subscriptionController.getPendingPayments
+);
+
+// Admin approves a payment
+router.put(
+  "/approve/:subscriptionId",
+  [authJwt.verifyToken, authJwt.checkAdmin],
+  subscriptionController.approvePayment
+);
+
+// Admin rejects a payment
+router.put(
+  "/reject/:subscriptionId",
+  [authJwt.verifyToken, authJwt.checkAdmin],
+  subscriptionController.rejectPayment
+);
+
+// Get user's paid subscriptions
+router.get(
+  "/my-subscriptions",
+  [authJwt.verifyToken, authJwt.checkStudent],
+  subscriptionController.getUserSubscriptions
+);
+
+// Cancel subscription
+router.put(
+  "/cancel/:subscriptionId",
+  [authJwt.verifyToken, authJwt.checkAdminOrStudent],
+  subscriptionController.cancelSubscription
+);
+
+module.exports = router;

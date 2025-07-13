@@ -1,0 +1,56 @@
+const express = require("express");
+const router = express.Router();
+const { authJwt } = require("../middlewares");
+const upload = require("../middlewares/fileUpload");
+const setInlineHeader = require("../middlewares/setInlineHeader");
+const LectureController = require("../controllers/lecture.controller");
+
+router.get(
+  "/subjects/:subjectId",
+  [authJwt.verifyToken, authJwt.checkAdminOrStudent, setInlineHeader],
+  LectureController.getLectures
+);
+
+router.get(
+  "/:lectureId",
+  [authJwt.verifyToken, authJwt.checkAdminOrStudent, setInlineHeader],
+  LectureController.getLectureById
+);
+
+router.post(
+  "/subjects/:subjectId",
+  [
+    authJwt.verifyToken,
+    authJwt.checkAdmin,
+    upload.fieldsToS3([
+      { name: "coverImg", maxCount: 1 },
+      { name: "slide", maxCount: 5 },
+      { name: "usmle", maxCount: 1 },
+      { name: "videos", maxCount: 1 },
+    ]),
+  ],
+  LectureController.createLecture
+);
+
+router.put(
+  "/:lectureId/subjects/:subjectId",
+  [
+    authJwt.verifyToken,
+    authJwt.checkAdmin,
+    upload.fieldsToS3([
+      { name: "coverImg", maxCount: 1 },
+      { name: "slide", maxCount: 5 },
+      { name: "usmle", maxCount: 1 },
+      { name: "videos", maxCount: 1 },
+    ]),
+  ],
+  LectureController.updateLecture
+);
+
+router.delete(
+  "/:lectureId/subjects/:subjectId",
+  [authJwt.verifyToken, authJwt.checkAdmin],
+  LectureController.deleteLecture
+);
+
+module.exports = router;

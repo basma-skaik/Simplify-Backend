@@ -1,0 +1,332 @@
+const db = require("../../db/models");
+const Subscription = db.Subscription;
+const Discount = db.Discount;
+const Library = db.Library;
+const upload = require("../middlewares/fileUpload");
+const Errors = require("../utils/customErrors");
+
+// Create subscription (starts unpaid and payment info empty)
+exports.createSubscription = async (req, res) => {
+  try {
+    const userId = req.user.userId;
+    const { libraryId } = req.params;
+    const { startDate, endDate, code } = req.body;
+
+    if (!libraryId) {
+      return res.status(400).json({ message: "Library ID is required" });
+    }
+
+    // Check if user already has an active subscription to this library
+    const existing = await Subscription.findOne({
+      where: { userId, libraryId, isActive: true },
+    });
+
+    if (existing) {
+      const error = Errors.DuplicateUserError(userId);
+      return res.status(error.status).json({
+        message: `User ${userId} is already subscribed to library ${libraryId}.`,
+      });
+    }
+
+    let discount = null;
+    let finalPrice = null;
+    let originalPrice = null;
+
+    // Fetch library to get the base price
+    const library = await Library.findByPk(libraryId);
+    if (!library) {
+      return res.status(404).json({ message: "Library not found" });
+    }
+
+    originalPrice = library.price;
+    finalPrice = originalPrice;
+
+    if (code) {
+      discount = await Discount.findOne({
+        where: { code, isActive: true },
+        include: [
+          {
+            model: Library,
+            where: { libraryId },
+            through: { attributes: [] },
+          },
+        ],
+      });
+
+      if (!discount) {
+        return res.status(400).json({
+          message: "Invalid or inactive discount code for this library.",
+        });
+      }
+
+      const now = new Date();
+      if (
+        (discount.startDate && now < discount.startDate) ||
+        (discount.endDate && now > discount.endDate)
+      ) {
+        return res
+          .status(400)
+          .json({ message: "Discount is not valid at this time." });
+      }
+
+      if (
+        discount.usageLimit !== null &&
+        discount.usageCount >= discount.usageLimit
+      ) {
+        return res
+          .status(400)
+          .json({ message: "Discount usage limit reached." });
+      }
+
+      // Apply discount
+      finalPrice = originalPrice - (originalPrice * discount.percentage) / 100;
+    }
+
+    const subscription = await Subscription.create({
+      userId,
+      libraryId,
+      startDate: startDate || new Date(),
+      endDate: endDate || null,
+      isActive: true,
+      isPaid: false,
+      paymentStatus: "pending",
+      paymentAmount: finalPrice,
+      paymentTo: null,
+      transactionDate: null,
+      transactionId: null,
+      paymentProofImage: null,
+      discountId: discount ? discount.discountId : null,
+      createdBy: userId,
+      createdAt: new Date(),
+    });
+
+    // Increase discount usage
+    if (discount) {
+      discount.usageCount += 1;
+      await discount.save();
+    }
+
+    return res.status(201).json({
+      message:
+        "Subscription created successfully. Please complete payment using one of these three numbers then submit payment proof.",
+      data: {
+        subscriptionId: subscription.subscriptionId,
+        library: {
+          libraryId: library.libraryId,
+          name: library.name,
+          originalPrice: originalPrice,
+        },
+        discount: discount
+          ? {
+              code: discount.code,
+              percentage: discount.percentage,
+            }
+          : null,
+        finalPrice: finalPrice,
+      },
+    });
+  } catch (err) {
+    const error = Errors.InternalServerError(err);
+    return res
+      .status(error.status)
+      .json({ message: error.message, details: error.details });
+  }
+};
+
+// Student submits payment proof with photo upload
+exports.submitPaymentProof = async (req, res) => {
+  try {
+    const userId = req.user.userId;
+    const { subscriptionId } = req.params;
+    const {
+      paymentAmount,
+      paymentTo,
+      transactionDate,
+      transactionId,
+      paymentMethod,
+    } = req.body;
+
+    const subscription = await Subscription.findOne({
+      where: { subscriptionId, userId, isActive: true },
+    });
+
+    if (!subscription) {
+      return res
+        .status(404)
+        .json({ message: "Subscription not found or inactive." });
+    }
+
+    // ✅ Delete old image if exists and new file is uploaded
+    if (req.file && req.file.location) {
+      if (subscription.paymentProofImage) {
+        try {
+          await upload.deleteFromS3(subscription.paymentProofImage);
+        } catch (err) {
+          console.error(
+            "Failed to delete old payment proof image:",
+            err.message
+          );
+        }
+      }
+      subscription.paymentProofImage = req.file.location;
+    }
+
+    subscription.isPaid = true;
+    subscription.paymentAmount = paymentAmount;
+    subscription.paymentTo = paymentTo;
+    subscription.transactionDate = transactionDate
+      ? new Date(transactionDate)
+      : null;
+    subscription.transactionId = transactionId;
+    subscription.paymentMethod = paymentMethod || null;
+    subscription.paymentStatus = "pending"; // waiting admin approval
+
+    await subscription.save();
+
+    res.status(200).json({
+      message: "Payment proof submitted successfully.",
+      data: {
+        ...subscription.toJSON(),
+      },
+    });
+  } catch (err) {
+    const error = Errors.InternalServerError(err);
+    res.status(error.status).json({ message: error.message });
+  }
+};
+
+// Admin fetches all pending payments for review
+exports.getPendingPayments = async (req, res) => {
+  try {
+    const pendingPayments = await Subscription.findAll({
+      where: { paymentStatus: "pending", isActive: true },
+    });
+    res.status(200).json({ data: pendingPayments });
+  } catch (err) {
+    const error = Errors.InternalServerError(err);
+    res.status(error.status).json({ message: error.message });
+  }
+};
+
+// Admin approves payment
+exports.approvePayment = async (req, res) => {
+  try {
+    const { subscriptionId } = req.params;
+    const adminId = req.user.userId;
+
+    const subscription = await Subscription.findOne({
+      where: { subscriptionId, isActive: true },
+    });
+
+    if (!subscription) {
+      return res.status(404).json({ message: "Subscription not found." });
+    }
+
+    subscription.paymentStatus = "approved";
+    subscription.isPaid = true;
+    subscription.updatedBy = adminId;
+    subscription.updatedAt = new Date();
+
+    await subscription.save();
+
+    res.status(200).json({
+      message: "Subscription payment approved.",
+      data: subscription,
+    });
+  } catch (err) {
+    const error = Errors.InternalServerError(err);
+    res.status(error.status).json({ message: error.message });
+  }
+};
+
+// Admin rejects payment
+exports.rejectPayment = async (req, res) => {
+  try {
+    const { subscriptionId } = req.params;
+    const adminId = req.user.userId;
+
+    const subscription = await Subscription.findOne({
+      where: { subscriptionId, isActive: true },
+    });
+
+    if (!subscription) {
+      return res.status(404).json({ message: "Subscription not found." });
+    }
+
+    subscription.paymentStatus = "rejected";
+    subscription.isPaid = false;
+    subscription.updatedBy = adminId;
+    subscription.updatedAt = new Date();
+
+    await subscription.save();
+
+    res.status(200).json({
+      message: "Subscription payment rejected.",
+      data: subscription,
+    });
+  } catch (err) {
+    const error = Errors.InternalServerError(err);
+    res.status(error.status).json({ message: error.message });
+  }
+};
+
+// Get all paid and active subscriptions for the logged-in user
+exports.getUserSubscriptions = async (req, res) => {
+  try {
+    const userId = req.user.userId;
+
+    const subscriptions = await Subscription.findAll({
+      where: {
+        userId,
+        isActive: true,
+        isPaid: true, // Only paid subscriptions
+      },
+    });
+
+    return res.status(200).json({ data: subscriptions });
+  } catch (err) {
+    const error = Errors.InternalServerError(err);
+    return res
+      .status(error.status)
+      .json({ message: error.message, details: error.details });
+  }
+};
+
+// Cancel (soft delete) an active subscription
+exports.cancelSubscription = async (req, res) => {
+  try {
+    const userId = req.user.userId;
+    const { subscriptionId } = req.params;
+
+    const whereCondition = { subscriptionId, isActive: true };
+
+    if (req.user.role === "student") {
+      // Student can cancel only their own subscriptions
+      whereCondition.userId = userId;
+    }
+
+    // Admin can cancel any subscription, so no userId filter
+    const subscription = await Subscription.findOne({ where: whereCondition });
+
+    if (!subscription) {
+      const error = Errors.NotFoundError("Active subscription", subscriptionId);
+      return res.status(error.status).json({ message: error.message });
+    }
+
+    subscription.isActive = false;
+    subscription.endDate = new Date();
+    subscription.updatedBy = userId;
+    subscription.updatedAt = new Date();
+
+    await subscription.save();
+
+    return res
+      .status(200)
+      .json({ message: "Subscription cancelled successfully" });
+  } catch (err) {
+    const error = Errors.InternalServerError(err);
+    return res
+      .status(error.status)
+      .json({ message: error.message, details: error.details });
+  }
+};
