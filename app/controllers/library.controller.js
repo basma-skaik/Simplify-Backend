@@ -3,15 +3,8 @@ const University = db.University;
 const Library = db.Library;
 const Subscription = db.Subscription;
 const Errors = require("../utils/customErrors");
-// const { generateSignedUrl } = require("../utils/signedUrl");
 const upload = require("../middlewares/fileUpload");
 const { Op } = require("sequelize");
-
-// function extractFileKeyFromUrl(url) {
-//   if (!url) return null;
-//   const urlObj = new URL(url);
-//   return urlObj.pathname.substring(1); // remove leading slash
-// }
 
 exports.getLibraries = async (req, res) => {
   try {
@@ -69,23 +62,6 @@ exports.getLibraries = async (req, res) => {
       ],
     });
 
-    // const data = libraries.map((library) => {
-    //   const coverKey = extractFileKeyFromUrl(library.coverImg);
-    //   const bookKey = extractFileKeyFromUrl(library.book);
-
-    //   return {
-    //     ...library,
-    //     // coverImg: generateSignedUrl(coverKey),
-    //     // role && role.toLowerCase() === "student" && coverKey
-    //     //   ? generateSignedUrl(coverKey)
-    //     //   : library.coverImg,
-    //     // book:
-    //     // role && role.toLowerCase() === "student" && bookKey
-    //     // generateSignedUrl(bookKey),
-    //     // : library.book,
-    //   };
-    // });
-
     res.status(200).json({
       data: libraries,
       pagination: {
@@ -127,29 +103,14 @@ exports.getLibraryById = async (req, res) => {
       return res.status(error.status).send({ message: error.message });
     }
 
-    // // 🔑 SIGN the file URLs using CloudFront
-    // const coverImgKey = extractFileKeyFromUrl(library.coverImg);
-    // const bookKey = extractFileKeyFromUrl(library.book);
-
-    // let signedCoverImg = null;
-    // let signedBook = null;
-
-    // try {
-    //   // signedCoverImg = coverImgKey ? generateSignedUrl(coverImgKey, 600) : null;
-    //   // signedBook = bookKey ? generateSignedUrl(bookKey, 600) : null;
-    // } catch (signingErr) {
-    //   console.error("Signed URL generation failed:", signingErr);
-    //   return res.status(500).json({ message: "Error generating secure URLs" });
-    // }
-
     res.status(200).send({
       libraryId: library.libraryId,
       name: library.name,
       overview: library.overview,
       year: library.year,
       price: library.price,
-      coverImg: library.coverImg,
-      book: library.book,
+      coverImgKey: library.coverImg,
+      bookKey: library.book,
       universityId: library.universityId,
     });
   } catch (err) {
@@ -182,8 +143,8 @@ exports.createLibrary = async (req, res) => {
       return res.status(400).json({ message: "Price must be a valid number." });
     }
 
-    const coverImg = req.s3Files?.coverImg?.[0] || null;
-    const book = req.s3Files?.book?.[0] || null;
+    const coverImg = req.s3Keys?.coverImg?.[0] || null;
+    const book = req.s3Keys?.book?.[0] || null;
 
     const newLibrary = await Library.create({
       name,
@@ -233,13 +194,6 @@ exports.updateLibrary = async (req, res) => {
       updateFields.price = parsedPrice;
     }
 
-    // if (req.s3Files?.coverImg?.[0]) {
-    //   updateFields.coverImg = req.s3Files.coverImg[0];
-    // }
-    // if (req.s3Files?.book?.[0]) {
-    //   updateFields.book = req.s3Files.book[0];
-    // }
-
     const library = await Library.findOne({
       where: { libraryId, deletedAt: null },
     });
@@ -248,11 +202,12 @@ exports.updateLibrary = async (req, res) => {
       return res.status(error.status).send({ message: error.message });
     }
 
-    // Delete old image and update coverImg
-    if (req.s3Files?.coverImg?.[0]) {
+    if (req.s3Keys?.coverImg?.[0]) {
       if (library.coverImg) {
         try {
-          await upload.deleteFromS3(library.coverImg);
+          await upload.deleteFromS3(
+            `https://${process.env.CLOUDFRONT_DOMAIN}/${library.coverImg}`
+          );
         } catch (deleteErr) {
           console.error(
             "Failed to delete old coverImg from S3:",
@@ -260,14 +215,15 @@ exports.updateLibrary = async (req, res) => {
           );
         }
       }
-      updateFields.coverImg = req.s3Files.coverImg[0];
+      updateFields.coverImg = req.s3Keys.coverImg[0];
     }
 
-    // Delete old book and update book file
-    if (req.s3Files?.book?.[0]) {
+    if (req.s3Keys?.book?.[0]) {
       if (library.book) {
         try {
-          await upload.deleteFromS3(library.book);
+          await upload.deleteFromS3(
+            `https://${process.env.CLOUDFRONT_DOMAIN}/${library.book}`
+          );
         } catch (deleteErr) {
           console.error(
             "Failed to delete old book file from S3:",
@@ -275,7 +231,7 @@ exports.updateLibrary = async (req, res) => {
           );
         }
       }
-      updateFields.book = req.s3Files.book[0];
+      updateFields.book = req.s3Keys.book[0];
     }
 
     Object.assign(library, updateFields);

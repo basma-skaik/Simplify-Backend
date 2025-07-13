@@ -16,6 +16,7 @@ const subscriptionRoutes = require("./app/routes/subscription.routes");
 const universityRoutes = require("./app/routes/university.routes");
 const subjectRoutes = require("./app/routes/subject.routes");
 const discountRoutes = require("./app/routes/discount.routes");
+const filesRoutes = require("./app/routes/files.routes");
 
 const app = express();
 
@@ -61,6 +62,7 @@ app.use("/api/subscription", subscriptionRoutes);
 app.use("/api/university", universityRoutes);
 app.use("/api/subject", subjectRoutes);
 app.use("/api/discount", discountRoutes);
+app.use("/api/files", filesRoutes);
 
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {

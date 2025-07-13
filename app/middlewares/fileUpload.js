@@ -3,43 +3,37 @@ const {
   PutObjectCommand,
   DeleteObjectCommand,
 } = require("@aws-sdk/client-s3");
-// const {
-//   getSignedUrl: getCloudFrontSignedUrl,
-// } = require("@aws-sdk/cloudfront-signer");
 const multer = require("multer");
-const fs = require("fs");
-const path = require("path");
 const { randomUUID } = require("crypto");
 
+// Setup memory storage for multer
 const storage = multer.memoryStorage();
 const upload = multer({ storage });
 
+// Environment variables
 const CLOUDFRONT_DOMAIN = process.env.CLOUDFRONT_DOMAIN;
 const S3_BUCKET_NAME = process.env.S3_BUCKET_NAME;
+const REGION = process.env.AWS_REGION;
 
+// Initialize S3 client
 const s3 = new S3Client({
-  region: process.env.AWS_REGION,
+  region: REGION,
   credentials: {
     accessKeyId: process.env.AWS_ACCESS_KEY_ID,
     secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
   },
 });
 
-// // Read private key content once
-// const privateKeyPath = path.resolve(process.env.CF_PRIVATE_KEY_PATH);
-// const privateKey = fs.readFileSync(privateKeyPath, "utf8");
-// const keyPairId = process.env.CF_KEY_PAIR_ID;
-
-// Extract S3 key from CloudFront URL
+// Helper: Extract the object key from a CloudFront or S3 URL
 function extractS3Key(url) {
   try {
     return new URL(url).pathname.slice(1);
   } catch {
-    throw new Error("Invalid CloudFront URL format");
+    throw new Error("Invalid URL format");
   }
 }
 
-// Middleware for uploading single file to S3
+// 🟢 Upload a single file to S3 and store only the key
 upload.singleToS3 = (fieldName) => [
   upload.single(fieldName),
   async (req, res, next) => {
@@ -61,20 +55,23 @@ upload.singleToS3 = (fieldName) => [
           ContentType: file.mimetype,
         })
       );
+      req.file.key = key; // 🔥 Store only the key
       req.file.location = `https://${CLOUDFRONT_DOMAIN}/${key}`;
       next();
     } catch (err) {
+      console.error("S3 upload failed:", err.message);
       res.status(500).json({ message: "S3 upload failed", error: err.message });
     }
   },
 ];
 
-// Upload array of files to S3
+// 🟢 Upload multiple files (array)
 upload.arrayToS3 = (fieldName, maxCount) => [
   upload.array(fieldName, maxCount),
   async (req, res, next) => {
     if (!req.files || req.files.length === 0) return next();
 
+    req.fileKeys = [];
     req.fileLocations = [];
 
     try {
@@ -84,6 +81,7 @@ upload.arrayToS3 = (fieldName, maxCount) => [
           "_"
         )}`;
         const key = `uploads/${filename}`;
+        const location = `https://${CLOUDFRONT_DOMAIN}/${key}`;
 
         await s3.send(
           new PutObjectCommand({
@@ -94,26 +92,28 @@ upload.arrayToS3 = (fieldName, maxCount) => [
           })
         );
 
-        req.fileLocations.push(`https://${CLOUDFRONT_DOMAIN}/${key}`);
+        req.fileKeys.push(key);
+        req.fileLocations.push(location);
       }
       next();
     } catch (err) {
+      console.error("S3 upload failed:", err.message);
       res.status(500).json({ message: "S3 upload failed", error: err.message });
     }
   },
 ];
 
-// Upload multiple fields
+// 🟢 Upload files by fields (multi-part with multiple fields)
 upload.fieldsToS3 = (fields) => [
   upload.fields(fields),
   async (req, res, next) => {
     if (!req.files || Object.keys(req.files).length === 0) return next();
 
-    req.s3Files = {};
+    req.s3Keys = {};
 
     try {
       for (const fieldName in req.files) {
-        req.s3Files[fieldName] = [];
+        req.s3Keys[fieldName] = [];
 
         for (const file of req.files[fieldName]) {
           const filename = `${Date.now()}-${randomUUID()}-${file.originalname.replace(
@@ -131,46 +131,25 @@ upload.fieldsToS3 = (fields) => [
             })
           );
 
-          req.s3Files[fieldName].push(`https://${CLOUDFRONT_DOMAIN}/${key}`);
+          req.s3Keys[fieldName].push(key);
         }
       }
+
       next();
     } catch (err) {
+      console.error("S3 upload failed:", err.message);
       res.status(500).json({ message: "S3 upload failed", error: err.message });
     }
   },
 ];
 
-// Generate signed CloudFront URL for public access
-// upload.getSingleUrl = async function (cloudfrontUrl, expiresIn = 60 * 60 * 24) {
-//   if (!cloudfrontUrl) throw new Error("CloudFront URL is required");
+// 🟢 Delete a file from S3 using full CloudFront or S3 URL
+upload.deleteFromS3 = async function (cloudfrontOrS3Url) {
+  if (!cloudfrontOrS3Url) {
+    throw new Error("URL is required for deletion");
+  }
 
-//   const expiryTimestamp = Math.floor(Date.now() / 1000) + expiresIn;
-//   console.log(
-//     "Signed URL Expires at:",
-//     new Date(expiryTimestamp * 1000).toISOString()
-//   );
-
-//   try {
-//     return getCloudFrontSignedUrl({
-//       url: cloudfrontUrl,
-//       keyPairId,
-//       privateKey,
-//       dateLessThan: expiryTimestamp,
-//     });
-//   } catch (error) {
-//     throw new Error(
-//       `Failed to generate signed CloudFront URL: ${error.message}`
-//     );
-//   }
-// };
-
-// Delete from S3 by CloudFront URL
-upload.deleteFromS3 = async function (cloudfrontUrl) {
-  if (!cloudfrontUrl)
-    throw new Error("CloudFront URL is required for deletion");
-
-  const key = extractS3Key(cloudfrontUrl);
+  const key = extractS3Key(cloudfrontOrS3Url);
 
   try {
     await s3.send(
@@ -179,8 +158,8 @@ upload.deleteFromS3 = async function (cloudfrontUrl) {
         Key: key,
       })
     );
-  } catch (error) {
-    throw new Error(`Failed to delete object from S3: ${error.message}`);
+  } catch (err) {
+    throw new Error(`Failed to delete object from S3: ${err.message}`);
   }
 };
 

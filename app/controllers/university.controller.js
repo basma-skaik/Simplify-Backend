@@ -19,13 +19,11 @@ exports.createUniversity = async (req, res) => {
       return res.status(error.status).json({ message: error.message });
     }
 
-    if (req.file && req.file.location) {
-      coverImg = req.file.location;
-    }
+    const coverImg = req.file?.key;
 
     const uni = await University.create({
       name,
-      coverImg,
+      coverImg, // 🔥 save only the key
       createdBy: req.user.userId,
       createdAt: new Date(),
     });
@@ -56,10 +54,12 @@ exports.updateUniversity = async (req, res) => {
     }
 
     // Delete old image from S3 if it exists and a new one is uploaded
-    if (req.file && req.file.location) {
-      if (uni.coverImg) {
+    if (req.file?.key) {
+      if (uni.coverImgKey) {
         try {
-          await upload.deleteFromS3(uni.coverImg); // CloudFront URL
+          await upload.deleteFromS3(
+            `https://${CLOUDFRONT_DOMAIN}/${uni.coverImgKey}`
+          );
         } catch (deleteErr) {
           console.error(
             "Failed to delete old image from S3:",
@@ -67,7 +67,7 @@ exports.updateUniversity = async (req, res) => {
           );
         }
       }
-      uni.coverImg = req.file.location;
+      uni.coverImgKey = req.file.key;
     }
 
     uni.name = name || uni.name;
@@ -134,17 +134,11 @@ exports.getUniversityById = async (req, res) => {
       return res.status(error.status).json({ message: error.message });
     }
 
-    // // Sign CloudFront URL if available
-    // if (uni.coverImg) {
-    //   try {
-    //     uni.coverImg = await upload.getSingleUrl(uni.coverImg);
-    //   } catch (err) {
-    //     console.warn("Signed URL generation failed:", err.message);
-    //     // Optionally, leave the unsigned URL in the response
-    //   }
-    // }
-
-    return res.status(200).json({ data: uni });
+    return res.status(200).send({
+      universityId: uni.universityId,
+      name: uni.name,
+      coverImgKey: uni.coverImg,
+    });
   } catch (err) {
     const error = Errors.InternalServerError(err);
     return res.status(error.status).json({ message: error.message });

@@ -101,11 +101,11 @@ exports.getSubjectById = async (req, res) => {
       }
     }
 
-    res.status(200).json({
+    return res.status(200).send({
       subjectId: subject.subjectId,
       name: subject.name,
       overview: subject.overview,
-      coverImg: subject.coverImg,
+      coverImgKey: subject.coverImg,
       libraryId: subject.libraryId,
     });
   } catch (err) {
@@ -135,7 +135,7 @@ exports.createSubject = async (req, res) => {
         .json({ message: "Name and libraryId are required." });
     }
 
-    const coverImg = req.s3Files?.coverImg?.[0] || null;
+    const coverImg = req.s3Keys?.coverImg?.[0] || null;
 
     const newSubject = await Subject.create({
       name,
@@ -182,10 +182,12 @@ exports.updateSubject = async (req, res) => {
     }
 
     // Delete old coverImg from S3 if a new one is uploaded
-    if (req.s3Files?.coverImg?.[0]) {
+    if (req.s3Keys?.coverImg?.[0]) {
       if (subject.coverImg) {
         try {
-          await upload.deleteFromS3(subject.coverImg);
+          await upload.deleteFromS3(
+            `https://${process.env.CLOUDFRONT_DOMAIN}/${subject.coverImg}`
+          );
         } catch (deleteErr) {
           console.error(
             "Failed to delete old coverImg from S3:",
@@ -193,7 +195,7 @@ exports.updateSubject = async (req, res) => {
           );
         }
       }
-      updateFields.coverImg = req.s3Files.coverImg[0];
+      updateFields.coverImg = req.s3Keys.coverImg[0];
     }
 
     Object.assign(subject, updateFields);

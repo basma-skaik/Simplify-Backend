@@ -64,9 +64,9 @@ exports.getLectureById = async (req, res) => {
       name: lecture.name,
       overview: lecture.overview,
       summary: lecture.summary,
-      coverImg: lecture.coverImg,
-      slide: lecture.slide,
-      usmle: lecture.usmle,
+      coverImgKey: lecture.coverImg,
+      slideKey: lecture.slide,
+      usmleKey: lecture.usmle,
       videos: Array.isArray(lecture.videos) ? lecture.videos : [],
       resources: Array.isArray(lecture.resources) ? lecture.resources : [],
       subjectId: lecture.subjectId,
@@ -98,9 +98,9 @@ exports.createLecture = async (req, res) => {
     if (!name)
       return res.status(400).json({ message: "Lecture name is required." });
 
-    const coverImg = req.s3Files?.coverImg?.[0] || null;
-    const slide = req.s3Files?.slide?.[0] || null;
-    const usmle = req.s3Files?.usmle?.[0] || null;
+    const coverImg = req.s3Keys?.coverImg?.[0] || null;
+    const slide = req.s3Keys?.slide?.[0] || null;
+    const usmle = req.s3Keys?.usmle?.[0] || null;
 
     if (!slide)
       return res.status(400).json({ message: "Lecture slide is required." });
@@ -164,34 +164,40 @@ exports.updateLecture = async (req, res) => {
     }
 
     // Delete old coverImg if new one uploaded
-    if (req.s3Files?.coverImg?.[0]) {
+    if (req.s3Keys?.coverImg?.[0]) {
       if (lecture.coverImg) {
         try {
-          await upload.deleteFromS3(lecture.coverImg);
+          await upload.deleteFromS3(
+            `https://${process.env.CLOUDFRONT_DOMAIN}/${lecture.coverImg}`
+          );
         } catch (err) {
           console.error("Failed to delete old coverImg from S3:", err.message);
         }
       }
-      updates.coverImg = req.s3Files.coverImg[0];
+      updates.coverImg = req.s3Keys.coverImg[0];
     }
 
     // Delete old slide if new one uploaded
-    if (req.s3Files?.slide?.[0]) {
+    if (req.s3Keys?.slide?.[0]) {
       if (lecture.slide) {
         try {
-          await upload.deleteFromS3(lecture.slide);
+          await upload.deleteFromS3(
+            `https://${process.env.CLOUDFRONT_DOMAIN}/${lecture.slide}`
+          );
         } catch (err) {
           console.error("Failed to delete old slide from S3:", err.message);
         }
       }
-      updates.slide = req.s3Files.slide[0];
+      updates.slide = req.s3Keys.slide[0];
     }
 
     // Delete old usmle file if new one uploaded
-    if (req.s3Files?.usmle?.[0]) {
+    if (req.s3Keys?.usmle?.[0]) {
       if (lecture.usmle) {
         try {
-          await upload.deleteFromS3(lecture.usmle);
+          await upload.deleteFromS3(
+            `https://${process.env.CLOUDFRONT_DOMAIN}/${lecture.usmle}`
+          );
         } catch (err) {
           console.error(
             "Failed to delete old usmle file from S3:",
@@ -199,7 +205,7 @@ exports.updateLecture = async (req, res) => {
           );
         }
       }
-      updates.usmle = req.s3Files.usmle[0];
+      updates.usmle = req.s3Keys.usmle[0];
     }
 
     Object.assign(lecture, updates);
