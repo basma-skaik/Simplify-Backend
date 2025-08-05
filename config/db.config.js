@@ -1,5 +1,6 @@
 module.exports = {
-  HOST: process.env.HOST || 3306,
+  HOST: process.env.HOST,
+  PORT: process.env.DB_PORT || 3306,
   USER: process.env.USER,
   PASSWORD: process.env.PASSWORD,
   DB: process.env.DATABASE,

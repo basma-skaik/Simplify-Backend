@@ -1,11 +1,14 @@
 const express = require("express");
 const cors = require("cors");
-require("dotenv").config();
-// Start the Telegram bot listener
-require("./app/utils/telegramBot");
 const session = require("express-session");
 const cookieParser = require("cookie-parser");
 const path = require("path");
+const os = require("os");
+require("dotenv").config();
+
+if (process.env.NODE_ENV === "production") {
+  require("./app/utils/telegramBot");
+}
 
 const authRoutes = require("./app/routes/auth.routes");
 const adminRoutes = require("./app/routes/admin.routes");
@@ -25,9 +28,14 @@ app.use(cookieParser());
 
 app.use(
   session({
-    secret: process.env.SESSION_SECRET_kEY,
+    secret: process.env.SESSION_SECRET_kEY || "session-secret-key",
     resave: false,
     saveUninitialized: true,
+    cookie: {
+      secure: process.env.NODE_ENV === "production", // only send cookie over HTTPS in production
+      httpOnly: true,
+      sameSite: "lax",
+    },
   })
 );
 
@@ -35,24 +43,35 @@ app.set("trust proxy", true);
 
 app.use(
   cors({
-    origin: "https://simplify", // Replace with your frontend URL
-    credentials: true, // Allow cookies to be sent with requests
+    origin: process.env.FRONTEND_URL || "https://simplify-md.vercel.app",
+    credentials: true,
   })
 );
+
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-// This is the key line to serve static uploads
+// Static files
 app.use("/uploads", express.static(path.join(__dirname, "uploads")));
 
+// Database
 const db = require("./db/models");
-db.sequelize.sync({ force: false });
-// if (process.env.NODE_ENV === "development") {
-//   db.sequelize.sync({ force: false, alter: true });
-// } else {
-//   db.sequelize.sync({ force: false });
-// }
+// db.sequelize.sync({ force: false });
 
+(async () => {
+  try {
+    if (process.env.NODE_ENV === "development") {
+      await db.sequelize.sync({ alter: true });
+    } else {
+      await db.sequelize.sync({ force: false });
+    }
+    console.log("Database synced successfully.");
+  } catch (err) {
+    console.error("Database sync failed:", err);
+  }
+})();
+
+// Routes
 app.use("/api/auth", authRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/student", studentRoutes);
@@ -64,7 +83,24 @@ app.use("/api/subject", subjectRoutes);
 app.use("/api/discount", discountRoutes);
 app.use("/api/files", filesRoutes);
 
+// Get local IP address
+function getLocalExternalIP() {
+  const interfaces = os.networkInterfaces();
+  for (const name of Object.keys(interfaces)) {
+    for (const iface of interfaces[name]) {
+      if (iface.family === "IPv4" && !iface.internal) {
+        return iface.address;
+      }
+    }
+  }
+  return "localhost";
+}
+
+// Server
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => {
-  console.log(`Server is running on port ${PORT}.`);
+app.listen(PORT, "0.0.0.0", () => {
+  const localIP = getLocalExternalIP();
+  console.log(`🚀 Server is running in ${process.env.NODE_ENV} mode`);
+  console.log(`🔗 Local:    http://localhost:${PORT}`);
+  console.log(`🌐 Network:  http://${localIP}:${PORT}`);
 });

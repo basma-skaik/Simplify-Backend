@@ -43,7 +43,7 @@ module.exports = (sequelize, Sequelize) => {
         type: Sequelize.INTEGER,
         allowNull: false,
         references: {
-          model: "users",
+          model: "Users",
           key: "user_id",
         },
         field: "user_id",
@@ -52,7 +52,7 @@ module.exports = (sequelize, Sequelize) => {
         type: Sequelize.INTEGER,
         allowNull: true,
         references: {
-          model: "universities",
+          model: "Universities",
           key: "university_id",
         },
         field: "university_id",

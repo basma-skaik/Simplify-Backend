@@ -4,6 +4,8 @@ const Lecture = db.Lecture;
 const upload = require("../middlewares/fileUpload");
 const Errors = require("../utils/customErrors");
 
+const CLOUDFRONT_DOMAIN = process.env.CLOUDFRONT_DOMAIN;
+
 exports.getLectures = async (req, res) => {
   try {
     const { subjectId } = req.params;
@@ -93,12 +95,22 @@ exports.createLecture = async (req, res) => {
       return res.status(error.status).json({ message: error.message });
     }
 
-    const { name, overview, summary, resources = [], videos = [] } = req.body;
+    const {
+      name,
+      overview,
+      summary,
+      clinicalSkills,
+      resources = [],
+      videos = [],
+    } = req.body;
 
     if (!name)
       return res.status(400).json({ message: "Lecture name is required." });
 
-    const coverImg = req.s3Keys?.coverImg?.[0] || null;
+    const coverImg = req.s3Keys?.coverImg?.[0]
+      ? `https://${CLOUDFRONT_DOMAIN}/${req.s3Keys.coverImg[0]}`
+      : null;
+
     const slide = req.s3Keys?.slide?.[0] || null;
     const usmle = req.s3Keys?.usmle?.[0] || null;
 
@@ -114,6 +126,7 @@ exports.createLecture = async (req, res) => {
       usmle,
       resources,
       videos,
+      clinicalSkills,
       subjectId,
       createdBy: userId,
       createdAt: new Date(),
@@ -167,14 +180,16 @@ exports.updateLecture = async (req, res) => {
     if (req.s3Keys?.coverImg?.[0]) {
       if (lecture.coverImg) {
         try {
-          await upload.deleteFromS3(
-            `https://${process.env.CLOUDFRONT_DOMAIN}/${lecture.coverImg}`
+          const oldKey = lecture.coverImg.split(`${CLOUDFRONT_DOMAIN}/`)[1];
+          await upload.deleteFromS3(`https://${CLOUDFRONT_DOMAIN}/${oldKey}`);
+        } catch (deleteErr) {
+          console.error(
+            "Failed to delete old coverImg from S3:",
+            deleteErr.message
           );
-        } catch (err) {
-          console.error("Failed to delete old coverImg from S3:", err.message);
         }
       }
-      updates.coverImg = req.s3Keys.coverImg[0];
+      updates.coverImg = `https://${CLOUDFRONT_DOMAIN}/${req.s3Keys.coverImg[0]}`;
     }
 
     // Delete old slide if new one uploaded
@@ -182,7 +197,7 @@ exports.updateLecture = async (req, res) => {
       if (lecture.slide) {
         try {
           await upload.deleteFromS3(
-            `https://${process.env.CLOUDFRONT_DOMAIN}/${lecture.slide}`
+            `https://${CLOUDFRONT_DOMAIN}/${lecture.slide}`
           );
         } catch (err) {
           console.error("Failed to delete old slide from S3:", err.message);
@@ -196,7 +211,7 @@ exports.updateLecture = async (req, res) => {
       if (lecture.usmle) {
         try {
           await upload.deleteFromS3(
-            `https://${process.env.CLOUDFRONT_DOMAIN}/${lecture.usmle}`
+            `https://${CLOUDFRONT_DOMAIN}/${lecture.usmle}`
           );
         } catch (err) {
           console.error(

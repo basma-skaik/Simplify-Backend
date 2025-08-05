@@ -6,6 +6,8 @@ const Errors = require("../utils/customErrors");
 const upload = require("../middlewares/fileUpload");
 const { Op } = require("sequelize");
 
+const CLOUDFRONT_DOMAIN = process.env.CLOUDFRONT_DOMAIN;
+
 exports.getLibraries = async (req, res) => {
   try {
     const userId = req.user.userId;
@@ -143,7 +145,10 @@ exports.createLibrary = async (req, res) => {
       return res.status(400).json({ message: "Price must be a valid number." });
     }
 
-    const coverImg = req.s3Keys?.coverImg?.[0] || null;
+    const coverImg = req.s3Keys?.coverImg?.[0]
+      ? `https://${CLOUDFRONT_DOMAIN}/${req.s3Keys.coverImg[0]}`
+      : null;
+
     const book = req.s3Keys?.book?.[0] || null;
 
     const newLibrary = await Library.create({
@@ -205,9 +210,8 @@ exports.updateLibrary = async (req, res) => {
     if (req.s3Keys?.coverImg?.[0]) {
       if (library.coverImg) {
         try {
-          await upload.deleteFromS3(
-            `https://${process.env.CLOUDFRONT_DOMAIN}/${library.coverImg}`
-          );
+          const oldKey = library.coverImg.split(`${CLOUDFRONT_DOMAIN}/`)[1];
+          await upload.deleteFromS3(`https://${CLOUDFRONT_DOMAIN}/${oldKey}`);
         } catch (deleteErr) {
           console.error(
             "Failed to delete old coverImg from S3:",
@@ -215,14 +219,14 @@ exports.updateLibrary = async (req, res) => {
           );
         }
       }
-      updateFields.coverImg = req.s3Keys.coverImg[0];
+      updateFields.coverImg = `https://${CLOUDFRONT_DOMAIN}/${req.s3Keys.coverImg[0]}`;
     }
 
     if (req.s3Keys?.book?.[0]) {
       if (library.book) {
         try {
           await upload.deleteFromS3(
-            `https://${process.env.CLOUDFRONT_DOMAIN}/${library.book}`
+            `https://${CLOUDFRONT_DOMAIN}/${library.book}`
           );
         } catch (deleteErr) {
           console.error(

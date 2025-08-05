@@ -5,6 +5,8 @@ const Subscription = db.Subscription;
 const upload = require("../middlewares/fileUpload");
 const Errors = require("../utils/customErrors");
 
+const CLOUDFRONT_DOMAIN = process.env.CLOUDFRONT_DOMAIN;
+
 exports.getSubjects = async (req, res) => {
   try {
     const userId = req.user.userId;
@@ -135,7 +137,10 @@ exports.createSubject = async (req, res) => {
         .json({ message: "Name and libraryId are required." });
     }
 
-    const coverImg = req.s3Keys?.coverImg?.[0] || null;
+    let coverImg = null;
+    if (req.file?.key) {
+      coverImg = `https://${CLOUDFRONT_DOMAIN}/${req.file.key}`;
+    }
 
     const newSubject = await Subject.create({
       name,
@@ -181,21 +186,22 @@ exports.updateSubject = async (req, res) => {
       return res.status(error.status).json({ message: error.message });
     }
 
-    // Delete old coverImg from S3 if a new one is uploaded
-    if (req.s3Keys?.coverImg?.[0]) {
+    // Delete old image from S3 if it exists and a new one is uploaded
+    if (req.file?.key) {
+      // Delete old image from S3 if needed
       if (subject.coverImg) {
+        const oldKey = subject.coverImg.split(`${CLOUDFRONT_DOMAIN}/`)[1];
         try {
-          await upload.deleteFromS3(
-            `https://${process.env.CLOUDFRONT_DOMAIN}/${subject.coverImg}`
-          );
+          await upload.deleteFromS3(`https://${CLOUDFRONT_DOMAIN}/${oldKey}`);
         } catch (deleteErr) {
           console.error(
-            "Failed to delete old coverImg from S3:",
+            "Failed to delete old image from S3:",
             deleteErr.message
           );
         }
       }
-      updateFields.coverImg = req.s3Keys.coverImg[0];
+
+      subject.coverImg = `https://${CLOUDFRONT_DOMAIN}/${req.file.key}`;
     }
 
     Object.assign(subject, updateFields);

@@ -3,6 +3,8 @@ const University = db.University;
 const Errors = require("../utils/customErrors");
 const upload = require("../middlewares/fileUpload");
 
+const CLOUDFRONT_DOMAIN = process.env.CLOUDFRONT_DOMAIN;
+
 exports.createUniversity = async (req, res) => {
   try {
     const { name } = req.body;
@@ -19,7 +21,10 @@ exports.createUniversity = async (req, res) => {
       return res.status(error.status).json({ message: error.message });
     }
 
-    const coverImg = req.file?.key;
+    let coverImg = null;
+    if (req.file?.key) {
+      coverImg = `https://${CLOUDFRONT_DOMAIN}/${req.file.key}`;
+    }
 
     const uni = await University.create({
       name,
@@ -55,11 +60,11 @@ exports.updateUniversity = async (req, res) => {
 
     // Delete old image from S3 if it exists and a new one is uploaded
     if (req.file?.key) {
-      if (uni.coverImgKey) {
+      // Delete old image from S3 if needed
+      if (uni.coverImg) {
+        const oldKey = uni.coverImg.split(`${CLOUDFRONT_DOMAIN}/`)[1];
         try {
-          await upload.deleteFromS3(
-            `https://${CLOUDFRONT_DOMAIN}/${uni.coverImgKey}`
-          );
+          await upload.deleteFromS3(`https://${CLOUDFRONT_DOMAIN}/${oldKey}`);
         } catch (deleteErr) {
           console.error(
             "Failed to delete old image from S3:",
@@ -67,7 +72,8 @@ exports.updateUniversity = async (req, res) => {
           );
         }
       }
-      uni.coverImgKey = req.file.key;
+
+      uni.coverImg = `https://${CLOUDFRONT_DOMAIN}/${req.file.key}`;
     }
 
     uni.name = name || uni.name;

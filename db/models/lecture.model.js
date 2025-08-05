@@ -50,11 +50,16 @@ module.exports = (sequelize, Sequelize) => {
         allowNull: true,
         field: "videos",
       },
+      clinicalSkills: {
+        type: Sequelize.STRING,
+        allowNull: true,
+        field: "clinical_skills",
+      },
       subjectId: {
         type: Sequelize.INTEGER,
         allowNull: false,
         references: {
-          model: "subjects",
+          model: "Subjects",
           key: "subject_id",
         },
         field: "subject_id",

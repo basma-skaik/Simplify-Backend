@@ -89,7 +89,7 @@ exports.login = async (req, res) => {
     res
       .cookie("accessToken", token, {
         httpOnly: true,
-        secure: process.env.NODE_ENV === "development",
+        secure: process.env.NODE_ENV === "production",
         maxAge: rememberMe ? 30 * 24 * 60 * 60 * 1000 : 24 * 60 * 60 * 1000, // 30 days or 1 day
       })
       .status(200)
@@ -98,6 +98,7 @@ exports.login = async (req, res) => {
         fullName: user.fullName,
         phone: user.phone,
         accessToken: token,
+        role: user.role,
         message: "User logged in successfully and got verified!",
       });
   } catch (error) {

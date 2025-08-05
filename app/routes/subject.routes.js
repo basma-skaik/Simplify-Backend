@@ -19,21 +19,13 @@ router.get(
 
 router.post(
   "/library/:libraryId",
-  [
-    authJwt.verifyToken,
-    authJwt.checkAdmin,
-    upload.fieldsToS3([{ name: "coverImg", maxCount: 1 }]),
-  ],
+  [authJwt.verifyToken, authJwt.checkAdmin, upload.singleToS3("coverImg")],
   SubjectController.createSubject
 );
 
 router.put(
   "/:subjectId/library/:libraryId",
-  [
-    authJwt.verifyToken,
-    authJwt.checkAdmin,
-    upload.fieldsToS3([{ name: "coverImg", maxCount: 1 }]),
-  ],
+  [authJwt.verifyToken, authJwt.checkAdmin, upload.singleToS3("coverImg")],
   SubjectController.updateSubject
 );
 
