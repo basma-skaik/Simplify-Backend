@@ -25,11 +25,13 @@ const s3 = new S3Client({
 });
 
 // Helper: Extract the object key from a CloudFront or S3 URL
-function extractS3Key(url) {
+function extractS3Key(urlOrKey) {
   try {
-    return new URL(url).pathname.slice(1);
+    // Try to parse as URL
+    return new URL(urlOrKey).pathname.slice(1); // Remove leading slash from pathname
   } catch {
-    throw new Error("Invalid URL format");
+    // If not a valid URL, assume input is already the S3 key
+    return urlOrKey;
   }
 }
 

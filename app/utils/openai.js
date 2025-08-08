@@ -1,17 +1,3 @@
-// const { OpenAI } = require("openai");
-
-// const SYSTEM_PROMPT = `
-// You are an academic content organizer. Transform raw course materials into structured documents.
-
-// KEY RULES:
-// 1. PRESERVE all original text exactly.
-// 2. ORGANIZE with clear headings (## Topic).
-// 3. Include ALL original content and details, do not remove any information.
-// 4. Add sections for Speaker Notes and Related Questions if available.
-// 5. Output must be coherent and complete for academic use.
-// 6. **Avoid summarizing or truncating the content**, even if it's near the limit.
-// `;
-
 const getOpenAIInstance = async () => {
   const { OpenAI } = await import("openai");
   return new OpenAI({
@@ -133,6 +119,43 @@ ${chunk}`,
   return structuredText.trim(); // Return the final structured text
 };
 
+const generateSummaryFromText = async (text) => {
+  const openai = await getOpenAIInstance();
+  const models = ["gpt-4o", "gpt-4", "gpt-3.5-turbo"]; // fallback order
+  let lastError;
+
+  for (const model of models) {
+    try {
+      const response = await openai.chat.completions.create({
+        model,
+        messages: [
+          {
+            role: "system",
+            content:
+              "You are an educational assistant. Summarize the following course material concisely, highlighting key topics and important points for undergraduate students.",
+          },
+          {
+            role: "user",
+            content: text,
+          },
+        ],
+        temperature: 0.3,
+        max_tokens: 500,
+      });
+
+      return response.choices[0].message.content.trim();
+    } catch (err) {
+      lastError = err;
+      console.warn(`Model ${model} failed for summary:`, err.message);
+    }
+  }
+  throw new Error(
+    "All OpenAI models failed for summary generation. Last error: " +
+      lastError.message
+  );
+};
+
 module.exports = {
   processCourseContentWithGPT,
+  generateSummaryFromText,
 };

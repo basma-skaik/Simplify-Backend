@@ -24,7 +24,10 @@ router.post(
     authJwt.checkAdmin,
     upload.fieldsToS3([
       { name: "coverImg", maxCount: 1 },
-      { name: "slide", maxCount: 5 },
+      { name: "lecture3g", maxCount: 5 },
+      { name: "slides", maxCount: 5 },
+      { name: "pastExamQuestions", maxCount: 5 },
+      { name: "records", maxCount: 5 },
       { name: "usmle", maxCount: 1 },
       { name: "videos", maxCount: 1 },
     ]),
@@ -39,7 +42,10 @@ router.put(
     authJwt.checkAdmin,
     upload.fieldsToS3([
       { name: "coverImg", maxCount: 1 },
-      { name: "slide", maxCount: 5 },
+      { name: "lecture3g", maxCount: 5 },
+      { name: "slides", maxCount: 5 },
+      { name: "pastExamQuestions", maxCount: 5 },
+      { name: "records", maxCount: 5 },
       { name: "usmle", maxCount: 1 },
       { name: "videos", maxCount: 1 },
     ]),

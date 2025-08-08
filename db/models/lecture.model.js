@@ -16,7 +16,7 @@ module.exports = (sequelize, Sequelize) => {
         field: "name",
       },
       overview: {
-        type: Sequelize.STRING,
+        type: Sequelize.TEXT,
         allowNull: true,
         field: "overview",
       },
@@ -25,13 +25,28 @@ module.exports = (sequelize, Sequelize) => {
         allowNull: true,
         field: "cover_img",
       },
-      slide: {
-        type: Sequelize.STRING,
+      lecture3g: {
+        type: Sequelize.JSON,
+        allowNull: false,
+        field: "lecture3g",
+      },
+      slides: {
+        type: Sequelize.JSON,
         allowNull: true,
-        field: "slide",
+        field: "slides",
+      },
+      pastExamQuestions: {
+        type: Sequelize.JSON,
+        allowNull: true,
+        field: "past_exam_questions",
+      },
+      records: {
+        type: Sequelize.JSON,
+        allowNull: true,
+        field: "records",
       },
       summary: {
-        type: Sequelize.STRING,
+        type: Sequelize.TEXT,
         allowNull: true,
         field: "summary",
       },
@@ -41,7 +56,7 @@ module.exports = (sequelize, Sequelize) => {
         field: "resources",
       },
       usmle: {
-        type: Sequelize.STRING,
+        type: Sequelize.JSON,
         allowNull: true,
         field: "usmle",
       },

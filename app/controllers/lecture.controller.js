@@ -33,10 +33,16 @@ exports.getLectures = async (req, res) => {
       overview: lecture.overview,
       summary: lecture.summary,
       coverImg: lecture.coverImg,
-      slide: lecture.slide,
-      usmle: lecture.usmle,
+      lecture3g: Array.isArray(lecture.lecture3g) ? lecture.lecture3g : [],
+      slides: Array.isArray(lecture.slides) ? lecture.slides : [],
+      pastExamQuestions: Array.isArray(lecture.pastExamQuestions)
+        ? lecture.pastExamQuestions
+        : [],
+      records: Array.isArray(lecture.records) ? lecture.records : [],
+      usmle: Array.isArray(lecture.usmle) ? lecture.usmle : [],
       videos: Array.isArray(lecture.videos) ? lecture.videos : [],
       resources: Array.isArray(lecture.resources) ? lecture.resources : [],
+      clinicalSkills: lecture.clinicalSkills,
       subjectId: lecture.subjectId,
     }));
 
@@ -66,11 +72,17 @@ exports.getLectureById = async (req, res) => {
       name: lecture.name,
       overview: lecture.overview,
       summary: lecture.summary,
-      coverImgKey: lecture.coverImg,
-      slideKey: lecture.slide,
-      usmleKey: lecture.usmle,
+      coverImg: lecture.coverImg,
+      lecture3g: Array.isArray(lecture.lecture3g) ? lecture.lecture3g : [],
+      slides: Array.isArray(lecture.slides) ? lecture.slides : [],
+      pastExamQuestions: Array.isArray(lecture.pastExamQuestions)
+        ? lecture.pastExamQuestions
+        : [],
+      records: Array.isArray(lecture.records) ? lecture.records : [],
+      usmle: Array.isArray(lecture.usmle) ? lecture.usmle : [],
       videos: Array.isArray(lecture.videos) ? lecture.videos : [],
       resources: Array.isArray(lecture.resources) ? lecture.resources : [],
+      clinicalSkills: lecture.clinicalSkills,
       subjectId: lecture.subjectId,
     };
 
@@ -111,21 +123,29 @@ exports.createLecture = async (req, res) => {
       ? `https://${CLOUDFRONT_DOMAIN}/${req.s3Keys.coverImg[0]}`
       : null;
 
-    const slide = req.s3Keys?.slide?.[0] || null;
-    const usmle = req.s3Keys?.usmle?.[0] || null;
+    const lecture3g = req.s3Keys?.lecture3g || []; // all lecture3g files
+    const slides = req.s3Keys?.slides || []; // all slides files
+    const pastExamQuestions = req.s3Keys?.pastExamQuestions || [];
+    const records = req.s3Keys?.records || [];
+    const usmle = req.s3Keys?.usmle || [];
 
-    if (!slide)
-      return res.status(400).json({ message: "Lecture slide is required." });
+    if (!lecture3g)
+      return res
+        .status(400)
+        .json({ message: "Lecture lecture3g is required." });
 
     const newLecture = await Lecture.create({
       name,
       overview,
       summary,
       coverImg,
-      slide,
+      lecture3g,
+      slides,
+      pastExamQuestions,
+      records,
       usmle,
-      resources,
-      videos,
+      resources: Array.isArray(resources) ? resources : [resources],
+      videos: Array.isArray(videos) ? videos : [videos],
       clinicalSkills,
       subjectId,
       createdBy: userId,
@@ -137,6 +157,7 @@ exports.createLecture = async (req, res) => {
       data: newLecture,
     });
   } catch (err) {
+    console.error("Update Lecture error:", err);
     const error = Errors.InternalServerError(err);
     return res.status(error.status).json({ message: error.message });
   }
@@ -169,6 +190,7 @@ exports.updateLecture = async (req, res) => {
       return res.status(error.status).json({ message: error.message });
     }
 
+    // Ensure resources/videos are arrays
     if (typeof updates.videos === "string") {
       updates.videos = [updates.videos];
     }
@@ -192,35 +214,41 @@ exports.updateLecture = async (req, res) => {
       updates.coverImg = `https://${CLOUDFRONT_DOMAIN}/${req.s3Keys.coverImg[0]}`;
     }
 
-    // Delete old slide if new one uploaded
-    if (req.s3Keys?.slide?.[0]) {
-      if (lecture.slide) {
-        try {
-          await upload.deleteFromS3(
-            `https://${CLOUDFRONT_DOMAIN}/${lecture.slide}`
-          );
-        } catch (err) {
-          console.error("Failed to delete old slide from S3:", err.message);
-        }
-      }
-      updates.slide = req.s3Keys.slide[0];
-    }
+    // Fields that can have multiple files
+    const fileFields = [
+      "lecture3g",
+      "slides",
+      "pastExamQuestions",
+      "records",
+      "usmle",
+    ];
 
-    // Delete old usmle file if new one uploaded
-    if (req.s3Keys?.usmle?.[0]) {
-      if (lecture.usmle) {
-        try {
-          await upload.deleteFromS3(
-            `https://${CLOUDFRONT_DOMAIN}/${lecture.usmle}`
-          );
-        } catch (err) {
-          console.error(
-            "Failed to delete old usmle file from S3:",
-            err.message
-          );
+    // Loop through each multi-file field
+    for (const field of fileFields) {
+      if (req.s3Keys?.[field]?.length) {
+        // If client wants to replace old files, delete them
+        if (Array.isArray(lecture[field]) && lecture[field].length) {
+          for (const oldItem of lecture[field]) {
+            let keyToDelete;
+            if (oldItem.startsWith("http")) {
+              // It's a full URL, extract the key from the path
+              const url = new URL(oldItem);
+              keyToDelete = url.pathname.slice(1); // remove leading slash
+            } else {
+              // It's already a raw key
+              keyToDelete = oldItem;
+            }
+
+            try {
+              await upload.deleteFromS3(keyToDelete);
+            } catch (err) {
+              console.error(`Failed to delete old ${field}:`, err.message);
+            }
+          }
         }
+        // Save all new files as raw S3 keys (no CloudFront URL)
+        updates[field] = req.s3Keys[field];
       }
-      updates.usmle = req.s3Keys.usmle[0];
     }
 
     Object.assign(lecture, updates);

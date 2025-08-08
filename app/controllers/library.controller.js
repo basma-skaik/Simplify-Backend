@@ -222,12 +222,31 @@ exports.updateLibrary = async (req, res) => {
       updateFields.coverImg = `https://${CLOUDFRONT_DOMAIN}/${req.s3Keys.coverImg[0]}`;
     }
 
+    // if (req.s3Keys?.book?.[0]) {
+    //   if (library.book) {
+    //     try {
+    //       await upload.deleteFromS3(
+    //         `https://${CLOUDFRONT_DOMAIN}/${library.book}`
+    //       );
+    //     } catch (deleteErr) {
+    //       console.error(
+    //         "Failed to delete old book file from S3:",
+    //         deleteErr.message
+    //       );
+    //     }
+    //   }
+    //   updateFields.book = req.s3Keys.book[0];
+    // }
+
     if (req.s3Keys?.book?.[0]) {
       if (library.book) {
         try {
-          await upload.deleteFromS3(
-            `https://${CLOUDFRONT_DOMAIN}/${library.book}`
-          );
+          // Determine if library.book is a full URL or just the key
+          const oldKey = library.book.startsWith("http")
+            ? extractS3Key(library.book) // function to get the key from URL
+            : library.book; // already a key
+
+          await upload.deleteFromS3(`https://${CLOUDFRONT_DOMAIN}/${oldKey}`);
         } catch (deleteErr) {
           console.error(
             "Failed to delete old book file from S3:",
@@ -235,6 +254,8 @@ exports.updateLibrary = async (req, res) => {
           );
         }
       }
+
+      // Assign new key (assuming DB stores keys only)
       updateFields.book = req.s3Keys.book[0];
     }
 
