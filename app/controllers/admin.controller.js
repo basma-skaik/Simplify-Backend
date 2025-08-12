@@ -1,6 +1,8 @@
 const db = require("../../db/models");
 const User = db.User;
 const Update = db.Update;
+const Lecture = db.Lecture;
+const Subject = db.Subject;
 const Errors = require("../utils/customErrors");
 const {
   processCourseContentWithGPT,
@@ -12,112 +14,189 @@ const {
   sendTelegramMedia,
 } = require("../utils/telegramBot");
 const { downloadFileFromUrl, safeDelete } = require("../utils/s3Downloader");
+const markdownToStyledHtml = require("../utils/markdownToStyledHtml");
 const os = require("os");
 const path = require("path");
 const fs = require("fs/promises");
+const puppeteer = require("puppeteer");
 
-async function saveBufferToTempFile(fileObj) {
-  const tempPath = path.join(
-    os.tmpdir(),
-    `${Date.now()}-${fileObj.originalname}`
+const { S3Client, PutObjectCommand } = require("@aws-sdk/client-s3");
+
+const CLOUDFRONT_DOMAIN = process.env.CLOUDFRONT_DOMAIN;
+const S3_BUCKET_NAME = process.env.S3_BUCKET_NAME;
+const REGION = process.env.AWS_REGION;
+
+const s3 = new S3Client({ region: REGION });
+
+// Helper to upload a buffer to S3, returns the key
+async function uploadBufferToS3(buffer, filename, contentType) {
+  const key = `uploads/${Date.now()}-${filename.replace(/\s+/g, "_")}`;
+  await s3.send(
+    new PutObjectCommand({
+      Bucket: S3_BUCKET_NAME,
+      Key: key,
+      Body: buffer,
+      ContentType: contentType,
+    })
   );
-  await fs.writeFile(tempPath, fileObj.buffer);
+  return key;
+}
+
+// Save a file buffer to a temp local file
+async function saveBufferToTempFile(buffer, originalName) {
+  const tempPath = path.join(os.tmpdir(), `${Date.now()}-${originalName}`);
+  await fs.writeFile(tempPath, buffer);
   return tempPath;
 }
 
 exports.generateStructuredCourse = async (req, res) => {
   try {
-    console.log("req.files:", req.files);
-    // Get slide files and all uploaded files' URLs
-    const slideFiles = req.files?.slides || [];
+    const userId = req.user.userId;
+    const { subjectId } = req.params;
 
-    // Collect local paths of all files (from location URL or buffer saved locally)
+    const subject = await Subject.findOne({
+      where: { subjectId, deletedAt: null },
+    });
+
+    if (!subject) {
+      const error = Errors.NotFoundError("Subject", subjectId);
+      return res.status(error.status).json({ message: error.message });
+    }
+
+    console.log("req.files:", req.files);
+    console.log("Uploaded S3 keys:", req.s3Keys);
+
+    // Use s3Keys from middleware to get uploaded file keys
+    const slidesKeys = req.s3Keys?.slides || [];
+    const pastExamQuestionsKeys = req.s3Keys?.pastExamQuestions || [];
+    const recordsKeys = req.s3Keys?.records || [];
+
+    // Collect local paths of all files (download from S3)
     const allFilesLocalPaths = [];
 
-    // Process each category of files
-    for (const field of ["slides", "pastExamQuestions", "records"]) {
-      const filesArray = req.files?.[field] || [];
-      for (const fileObj of filesArray) {
-        if (fileObj.location) {
-          // Download from S3 URL to local temp path
-          const localPath = await downloadFileFromUrl(fileObj.location);
-          allFilesLocalPaths.push(localPath);
-        } else if (fileObj.buffer) {
-          // Save buffer to local temp file
-          const localPath = await saveBufferToTempFile(fileObj);
-          allFilesLocalPaths.push(localPath);
-        } else {
-          console.warn(
-            `File in ${field} missing both location and buffer:`,
-            fileObj
-          );
-        }
-      }
+    for (const key of [
+      ...slidesKeys,
+      ...pastExamQuestionsKeys,
+      ...recordsKeys,
+    ]) {
+      const s3Url = `https://${CLOUDFRONT_DOMAIN}/${key}`;
+      const localPath = await downloadFileFromUrl(s3Url);
+      allFilesLocalPaths.push(localPath);
     }
 
     if (allFilesLocalPaths.length === 0) {
       return res.status(400).json({ message: "No files uploaded" });
     }
-    // Step 2: Extract text content from slide files only for summary
-    const slideTexts = [];
-    for (const slideFile of slideFiles) {
-      let localPath;
-      if (slideFile.location) {
-        localPath = await downloadFileFromUrl(slideFile.location);
-      } else if (slideFile.buffer) {
-        localPath = await saveBufferToTempFile(slideFile);
-      } else {
-        console.warn(
-          "Slide file missing location and buffer, skipping:",
-          slideFile
-        );
-        continue;
-      }
-      const content = await extractTextAndImagesFromFile(localPath);
-      slideTexts.push(content);
-      safeDelete(localPath);
-    }
-    const combinedSlideContent = slideTexts.join("\n\n");
 
-    // Step 3: Extract text from all files for structured course (as before)
+    // Extract text from all files for structured course
     const allText = [];
 
-    // Process each file one by one (sequentially)
     for (const localPath of allFilesLocalPaths) {
       const content = await extractTextAndImagesFromFile(localPath);
       allText.push(content);
-      safeDelete(localPath);
+      await safeDelete(localPath);
     }
 
     const combinedContent = allText.join("\n\n");
 
-    // Step 4: Call processCourseContentWithGPT with all content for structured text
+    // Process with GPT
     const structuredText = await processCourseContentWithGPT(combinedContent, {
       preserveVerbatim: true,
     });
 
-    // Step 5: Generate summary from slides only
-    const summary = await generateSummaryFromText(combinedSlideContent);
+    // Convert markdown to styled HTML
+    const styledHtml = markdownToStyledHtml(structuredText);
 
-    console.log(
-      "Course structured and slides summarized successfully:",
-      `${structuredText} \n ${summary}`
+    // Generate PDF from HTML using Puppeteer with timeout disabled and domcontentloaded event
+    const browser = await puppeteer.launch({ headless: true });
+    const page = await browser.newPage();
+
+    await page.setContent(styledHtml, {
+      waitUntil: "domcontentloaded",
+      timeout: 0, // disable timeout to prevent navigation timeout errors
+    });
+
+    // Generate PDF
+    const pdfBuffer = await page.pdf({ format: "A4" });
+
+    await browser.close();
+
+    // Use first slide file name or fallback
+    const slideFiles = req.files?.slides || [];
+    let lectureName = "Lecture";
+
+    if (slideFiles.length) {
+      lectureName = path.parse(slideFiles[0].originalname).name;
+    }
+
+    // Upload PDF to S3 and get the key
+    const pdfKey = await uploadBufferToS3(
+      pdfBuffer,
+      `${lectureName} 3G Lecture Slide.pdf`,
+      "application/pdf"
     );
 
-    console.log("OpenAI utils loaded:", typeof processCourseContentWithGPT);
+    // Create Lecture record
+    const newLecture = await Lecture.create({
+      name: lectureName,
+      summary: null,
+      lecture3g: pdfKey,
+      slides: slidesKeys,
+      pastExamQuestions: pastExamQuestionsKeys,
+      records: recordsKeys,
+      subjectId,
+      createdBy: userId,
+      createdAt: new Date(),
+    });
 
-    // Optional: Save to DB or return only
-    res.status(200).send({
-      message: "Course structured successfully",
+    // Respond immediately
+    res.status(201).json({
+      message: "Lecture created and course structured successfully.",
       data: {
+        lecture: newLecture,
         structuredText,
-        summary,
       },
     });
+
+    // Asynchronously generate summary from slides and update lecture
+    (async () => {
+      try {
+        const slideTexts = [];
+        for (const slideFile of slideFiles) {
+          let localPath;
+          if (slideFile.location) {
+            const key =
+              slideFile.key || new URL(slideFile.location).pathname.slice(1);
+            const s3Url = `https://${CLOUDFRONT_DOMAIN}/${key}`;
+            localPath = await downloadFileFromUrl(s3Url);
+          } else if (slideFile.buffer) {
+            localPath = await saveBufferToTempFile(
+              slideFile.buffer,
+              slideFile.originalname
+            );
+          } else {
+            continue;
+          }
+          const content = await extractTextAndImagesFromFile(localPath);
+          slideTexts.push(content);
+          await safeDelete(localPath);
+        }
+
+        const combinedSlideContent = slideTexts.join("\n\n");
+        if (combinedSlideContent.trim()) {
+          const summary = await generateSummaryFromText(combinedSlideContent);
+          await newLecture.update({ summary });
+        }
+      } catch (asyncErr) {
+        console.error(
+          "Error generating/updating summary asynchronously:",
+          asyncErr
+        );
+      }
+    })();
   } catch (error) {
     console.error("OpenAI error:", error);
 
-    // Handle timeout or other issues more specifically
     if (error.code === "EPIPE") {
       return res.status(500).send({
         message: "Network or connection error with OpenAI API",
@@ -141,6 +220,7 @@ exports.createUpdate = async (req, res) => {
         .json({ message: "Title and message are required." });
     }
 
+    let media = null;
     if (req.file && req.file.location) {
       media = req.file.location;
     }

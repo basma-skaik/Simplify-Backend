@@ -11,7 +11,7 @@ const adminController = require("../controllers/admin.controller");
 // );
 
 router.post(
-  "/structure-course",
+  "/structure-course/subjects/:subjectId",
   [
     authJwt.verifyToken,
     authJwt.checkAdmin,

@@ -3,6 +3,7 @@ const Subject = db.Subject;
 const Lecture = db.Lecture;
 const upload = require("../middlewares/fileUpload");
 const Errors = require("../utils/customErrors");
+const { getSignedDownloadUrl } = require("../utils/s3Utils");
 
 const CLOUDFRONT_DOMAIN = process.env.CLOUDFRONT_DOMAIN;
 
@@ -304,5 +305,37 @@ exports.deleteLecture = async (req, res) => {
   } catch (err) {
     const error = Errors.InternalServerError(err);
     return res.status(error.status).json({ message: error.message });
+  }
+};
+
+exports.downloadLectureFile = async (req, res) => {
+  try {
+    const { lectureId, field, fileIndex } = req.params;
+
+    const lecture = await Lecture.findOne({
+      where: { lectureId, deletedAt: null },
+    });
+
+    if (!lecture) {
+      return res.status(404).json({ message: "Lecture not found." });
+    }
+
+    // Normalize the field value to always be an array
+    const fileList = Array.isArray(lecture[field])
+      ? lecture[field]
+      : [lecture[field]];
+
+    const fileKey = fileList[fileIndex];
+
+    if (!fileKey) {
+      return res.status(404).json({ message: "File not found." });
+    }
+
+    // Call your getSignedDownloadUrl function (make sure to await)
+    const signedUrl = await getSignedDownloadUrl(fileKey);
+
+    res.status(200).json({ downloadUrl: signedUrl });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
   }
 };

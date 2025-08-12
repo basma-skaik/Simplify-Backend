@@ -59,4 +59,12 @@ router.delete(
   LectureController.deleteLecture
 );
 
+// Download a specific lecture file by field name and index
+// GET /lectures/123/files/slides/0
+router.get(
+  "/:lectureId/files/:field/:fileIndex",
+  [authJwt.verifyToken, authJwt.checkAdmin],
+  LectureController.downloadLectureFile
+);
+
 module.exports = router;
