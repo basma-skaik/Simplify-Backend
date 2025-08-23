@@ -108,7 +108,10 @@ exports.generateStructuredCourse = async (req, res) => {
     const styledHtml = markdownToStyledHtml(structuredText);
 
     // Generate PDF from HTML using Puppeteer with timeout disabled and domcontentloaded event
-    const browser = await puppeteer.launch({ headless: true });
+    const browser = await puppeteer.launch({
+      headless: true,
+      args: ["--no-sandbox", "--disable-setuid-sandbox"],
+    });
     const page = await browser.newPage();
 
     await page.setContent(styledHtml, {

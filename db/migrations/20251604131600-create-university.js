@@ -21,6 +21,11 @@ module.exports = {
         allowNull: true,
         field: "cover_img",
       },
+      location: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: "location",
+      },
       createdAt: {
         type: Sequelize.DATE,
         defaultValue: Sequelize.NOW,

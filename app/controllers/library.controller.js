@@ -30,7 +30,7 @@ exports.getLibraries = async (req, res) => {
 
     if (role && role.toLowerCase() === "student") {
       const subscriptions = await Subscription.findAll({
-        where: { userId, isPaid: 1, isActive: 1 },
+        where: { userId, isPaid: 1, isActive: 1, paymentStatus: "approved" },
         attributes: ["libraryId"],
       });
 
@@ -44,7 +44,7 @@ exports.getLibraries = async (req, res) => {
         });
       }
 
-      libraryFilter.id = { [Op.in]: subscribedLibraryIds };
+      libraryFilter.libraryId = { [Op.in]: subscribedLibraryIds };
     }
 
     const { rows: libraries, count: total } = await Library.findAndCountAll({

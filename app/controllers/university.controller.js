@@ -7,14 +7,16 @@ const CLOUDFRONT_DOMAIN = process.env.CLOUDFRONT_DOMAIN;
 
 exports.createUniversity = async (req, res) => {
   try {
-    const { name } = req.body;
-    if (!name) {
-      return res.status(400).json({ message: "University name is required" });
+    const { name, location } = req.body;
+    if (!name && !location) {
+      return res
+        .status(400)
+        .json({ message: "University name and location are required" });
     }
 
     // Prevent duplicates
     const existing = await University.findOne({
-      where: { name, deletedAt: null },
+      where: { name, location, deletedAt: null },
     });
     if (existing) {
       const error = Errors.DuplicateEntryError("University", name);
@@ -28,6 +30,7 @@ exports.createUniversity = async (req, res) => {
 
     const uni = await University.create({
       name,
+      location,
       coverImg, // 🔥 save only the key
       createdBy: req.user.userId,
       createdAt: new Date(),
@@ -48,7 +51,7 @@ exports.createUniversity = async (req, res) => {
 exports.updateUniversity = async (req, res) => {
   try {
     const { universityId } = req.params;
-    const { name } = req.body;
+    const { name, location } = req.body;
 
     const uni = await University.findOne({
       where: { universityId, deletedAt: null },
@@ -77,6 +80,7 @@ exports.updateUniversity = async (req, res) => {
     }
 
     uni.name = name || uni.name;
+    uni.location = location || uni.location;
     uni.updatedBy = req.user.userId;
     uni.updatedAt = new Date();
 

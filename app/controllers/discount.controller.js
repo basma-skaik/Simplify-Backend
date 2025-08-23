@@ -101,8 +101,7 @@ exports.validateDiscount = async (req, res) => {
     res.status(200).json({
       message: "Discount is valid",
       data: {
-        discount,
-        libraries: discount.Libraries, // array of linked libraries
+        discount
       },
     });
   } catch (err) {

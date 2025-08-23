@@ -171,7 +171,7 @@ exports.submitPaymentProof = async (req, res) => {
       subscription.paymentProofImage = req.file.location;
     }
 
-    subscription.isPaid = true;
+    subscription.isPaid = false;
     subscription.paymentAmount = paymentAmount;
     subscription.paymentTo = paymentTo;
     subscription.transactionDate = transactionDate
