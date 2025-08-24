@@ -22,11 +22,11 @@ router.put(
   subscriptionController.submitPaymentProof
 );
 
-// Admin views all pending payment submissions
+// Admin views all payment submissions
 router.get(
-  "/pending-payments",
+  "/all-payments",
   [authJwt.verifyToken, authJwt.checkAdmin],
-  subscriptionController.getPendingPayments
+  subscriptionController.getAllPayments
 );
 
 // Admin approves a payment

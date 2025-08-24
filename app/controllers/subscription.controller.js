@@ -2,6 +2,7 @@ const db = require("../../db/models");
 const Subscription = db.Subscription;
 const Discount = db.Discount;
 const Library = db.Library;
+const User = db.User;
 const upload = require("../middlewares/fileUpload");
 const Errors = require("../utils/customErrors");
 
@@ -195,13 +196,41 @@ exports.submitPaymentProof = async (req, res) => {
   }
 };
 
-// Admin fetches all pending payments for review
-exports.getPendingPayments = async (req, res) => {
+// Admin fetches all payments for review
+exports.getAllPayments = async (req, res) => {
   try {
-    const pendingPayments = await Subscription.findAll({
-      where: { paymentStatus: "pending", isActive: true },
+    const payments = await Subscription.findAll({
+      where: { isActive: true },
+      include: [
+        {
+          model: User,
+          attributes: ["fullName", "phone"],
+        },
+      ],
     });
-    res.status(200).json({ data: pendingPayments });
+    res.status(200).json({
+      data: payments.map((p) => ({
+        subscriptionId: p.subscriptionId,
+        userId: p.userId,
+        libraryId: p.libraryId,
+        discountId: p.discountId,
+        startDate: p.startDate,
+        endDate: p.endDate,
+        isActive: p.isActive,
+        isPaid: p.isPaid,
+        paymentMethod: p.paymentMethod,
+        paymentAmount: p.paymentAmount,
+        paymentTo: p.paymentTo,
+        paymentStatus: p.paymentStatus,
+        transactionId: p.transactionId,
+        transactionDate: p.transactionDate,
+        paymentProofImage: p.paymentProofImage,
+        user: {
+          fullName: p.User?.fullName,
+          phone: p.User?.phone,
+        },
+      })),
+    });
   } catch (err) {
     const error = Errors.InternalServerError(err);
     res.status(error.status).json({ message: error.message });

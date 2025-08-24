@@ -148,6 +148,7 @@ exports.getUniversityById = async (req, res) => {
       universityId: uni.universityId,
       name: uni.name,
       coverImgKey: uni.coverImg,
+      location: uni.location,
     });
   } catch (err) {
     const error = Errors.InternalServerError(err);

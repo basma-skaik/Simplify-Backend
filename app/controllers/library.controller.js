@@ -4,14 +4,11 @@ const Library = db.Library;
 const Subscription = db.Subscription;
 const Errors = require("../utils/customErrors");
 const upload = require("../middlewares/fileUpload");
-const { Op } = require("sequelize");
 
 const CLOUDFRONT_DOMAIN = process.env.CLOUDFRONT_DOMAIN;
 
 exports.getLibraries = async (req, res) => {
   try {
-    const userId = req.user.userId;
-    const role = req.user.role;
     const universityId = req.params.universityId;
     const page = parseInt(req.query.page) || 1;
     const limit = parseInt(req.query.limit) || 10;
@@ -26,29 +23,8 @@ exports.getLibraries = async (req, res) => {
       return res.status(error.status).json({ message: error.message });
     }
 
-    let libraryFilter = { universityId, deletedAt: null };
-
-    if (role && role.toLowerCase() === "student") {
-      const subscriptions = await Subscription.findAll({
-        where: { userId, isPaid: 1, isActive: 1, paymentStatus: "approved" },
-        attributes: ["libraryId"],
-      });
-
-      const subscribedLibraryIds = subscriptions.map((s) => s.libraryId);
-
-      if (subscribedLibraryIds.length === 0) {
-        // No paid subscriptions -> return empty
-        return res.status(200).json({
-          data: [],
-          pagination: { total: 0, page, pages: 0 },
-        });
-      }
-
-      libraryFilter.libraryId = { [Op.in]: subscribedLibraryIds };
-    }
-
     const { rows: libraries, count: total } = await Library.findAndCountAll({
-      where: libraryFilter,
+      where: { universityId, deletedAt: null },
       limit,
       offset,
       raw: true,
@@ -80,21 +56,7 @@ exports.getLibraries = async (req, res) => {
 
 exports.getLibraryById = async (req, res) => {
   try {
-    const userId = req.user.userId;
-    const role = req.user.role;
     const { libraryId } = req.params;
-
-    if (role && role.toLowerCase() === "student") {
-      const subscription = await Subscription.findOne({
-        where: { userId, libraryId, isPaid: true, isActive: true },
-      });
-
-      if (!subscription) {
-        return res.status(403).send({
-          message: "Access denied: You are not subscribed to this library.",
-        });
-      }
-    }
 
     const library = await Library.findOne({
       where: { libraryId, deletedAt: null },

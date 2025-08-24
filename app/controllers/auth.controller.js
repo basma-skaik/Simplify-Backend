@@ -7,8 +7,10 @@ const jwt = require("jsonwebtoken");
 const { blacklistToken } = require("../middlewares/authJwt");
 const Errors = require("../utils/customErrors");
 const { sendTelegramMessage } = require("../utils/telegramBot");
+const crypto = require("crypto");
 
 exports.signup = async (req, res) => {
+  const t = await db.sequelize.transaction();
   try {
     const { fullName, phone, password } = req.body;
 
@@ -18,19 +20,35 @@ exports.signup = async (req, res) => {
     }
     const hashedPassword = bcrypt.hashSync(password, 10);
 
-    const user = await User.create({
-      fullName,
-      password: hashedPassword,
-      phone,
-      isVerified: false,
-      verificationCode: null,
-      telegramChatId: null,
-    });
+    const code = crypto.randomBytes(3).toString("hex");
+
+    const user = await User.create(
+      {
+        fullName,
+        password: hashedPassword,
+        phone,
+        isVerified: false,
+        verificationCode: code,
+        telegramChatId: null,
+      },
+      { transaction: t }
+    );
+
+    await t.commit();
 
     res.status(201).send({
-      message: `User registered successfully with phone: ${user.phone} ! Please start a chat with our Simplify Bot on Telegram ( https://web.telegram.org/k/#@simplifymd_bot ) then choose verification to complete your verification process.`,
+      message: `User registered successfully with phone: ${user.phone} ! Please start a chat with our Simplify Bot on Telegram ( https://web.telegram.org/k/#@simplifymd_bot ) Click verification buttom then send this code to the bot to verify your account: ${code}`,
     });
   } catch (error) {
+    await t.rollback();
+
+    // Handle duplicate phone (race condition safe)
+    if (error.name === "SequelizeUniqueConstraintError") {
+      return res.status(400).send({
+        message: "User already registered with this phone number",
+      });
+    }
+
     res.status(500).send({
       message: error.message,
     });
