@@ -30,6 +30,10 @@ db.Subject = require("./subject.model")(sequelize, Sequelize);
 db.Lecture = require("./lecture.model")(sequelize, Sequelize);
 db.Discount = require("./discount.model")(sequelize, Sequelize);
 db.DiscountLibrary = require("./discount-library.model")(sequelize, Sequelize);
+db.SubscriptionSettings = require("./subscription_settings.model")(
+  sequelize,
+  Sequelize
+);
 
 // Establish relationships
 // User

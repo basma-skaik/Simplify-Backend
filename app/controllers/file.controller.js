@@ -1,5 +1,4 @@
 const { S3Client, GetObjectCommand } = require("@aws-sdk/client-s3");
-const { getSignedUrl } = require("@aws-sdk/s3-request-presigner");
 const { InternalServerError } = require("../utils/customErrors");
 const { S3_BUCKET_NAME, AWS_REGION } = process.env;
 
@@ -16,12 +15,6 @@ exports.streamFileFromS3 = async (req, res) => {
 
   if (!key) {
     return res.status(400).json({ message: "Missing file key in query." });
-  }
-
-  const userRole = req.user.role;
-
-  if (userRole !== "admin") {
-    return res.status(403).json({ message: "Access denied" });
   }
 
   try {

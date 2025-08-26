@@ -5,7 +5,7 @@ const fileController = require("../controllers/file.controller");
 
 router.get(
   "/", // e.g. GET /api/files/uploads/myfile.pdf
-  [authJwt.verifyToken, authJwt.checkAdmin],
+  [authJwt.verifyToken, authJwt.checkAdminOrStudent],
   fileController.streamFileFromS3
 );
 

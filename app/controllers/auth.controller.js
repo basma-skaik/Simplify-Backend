@@ -7,7 +7,6 @@ const jwt = require("jsonwebtoken");
 const { blacklistToken } = require("../middlewares/authJwt");
 const Errors = require("../utils/customErrors");
 const { sendTelegramMessage } = require("../utils/telegramBot");
-const crypto = require("crypto");
 
 exports.signup = async (req, res) => {
   const t = await db.sequelize.transaction();
@@ -20,15 +19,12 @@ exports.signup = async (req, res) => {
     }
     const hashedPassword = bcrypt.hashSync(password, 10);
 
-    const code = crypto.randomBytes(3).toString("hex");
-
     const user = await User.create(
       {
         fullName,
         password: hashedPassword,
         phone,
         isVerified: false,
-        verificationCode: code,
         telegramChatId: null,
       },
       { transaction: t }
@@ -37,7 +33,7 @@ exports.signup = async (req, res) => {
     await t.commit();
 
     res.status(201).send({
-      message: `User registered successfully with phone: ${user.phone} ! Please start a chat with our Simplify Bot on Telegram ( https://web.telegram.org/k/#@simplifymd_bot ) Click verification buttom then send this code to the bot to verify your account: ${code}`,
+      message: `User registered successfully with phone: ${user.phone} ! Please start a chat with our Simplify Bot on Telegram ( https://web.telegram.org/k/#@simplifymd_bot ) Click verification buttom then send your phone number to the bot to verify your account.`,
     });
   } catch (error) {
     await t.rollback();

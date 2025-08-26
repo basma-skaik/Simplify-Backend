@@ -3,6 +3,10 @@ const User = db.User;
 const Update = db.Update;
 const Lecture = db.Lecture;
 const Subject = db.Subject;
+const University = db.University;
+const Library = db.Library;
+const Subscription = db.Subscription;
+const Student = db.Student;
 const Errors = require("../utils/customErrors");
 const {
   processCourseContentWithGPT,
@@ -277,5 +281,79 @@ exports.createUpdate = async (req, res) => {
   } catch (error) {
     console.error("Error creating update:", error);
     res.status(500).json({ message: "Internal server error." });
+  }
+};
+
+exports.getDashboardStats = async (req, res) => {
+  try {
+    const totalUniversities = await University.count("university_id");
+    const totalLibraries = await Library.count("library_id");
+    const totalSubjects = await Subject.count("subject_id");
+    const totalLectures = await Lecture.count("lecture_id");
+    const totalStudents = await Student.count("student_id");
+    const totalSubscriptions = await Subscription.count("subscription_id");
+
+    const now = new Date();
+    const startOfThisMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+    const endOfThisMonth = new Date(
+      now.getFullYear(),
+      now.getMonth() + 1,
+      0,
+      23,
+      59,
+      59
+    );
+
+    const startOfLastMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const endOfLastMonth = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      0,
+      23,
+      59,
+      59
+    );
+
+    const revenueThisMonth = await Subscription.sum("paymentAmount", {
+      where: {
+        isPaid: true,
+        createdAt: {
+          [db.Sequelize.Op.between]: [startOfThisMonth, endOfThisMonth],
+        },
+      },
+    });
+
+    const revenueLastMonth = await Subscription.sum("paymentAmount", {
+      where: {
+        isPaid: true,
+        createdAt: {
+          [db.Sequelize.Op.between]: [startOfLastMonth, endOfLastMonth],
+        },
+      },
+    });
+
+    const totalRevenue = await Subscription.sum("paymentAmount", {
+      where: { isPaid: true },
+    });
+
+    res.status(200).json({
+      success: true,
+      data: {
+        totalUniversities,
+        totalLibraries,
+        totalSubjects,
+        totalLectures,
+        totalStudents,
+        totalSubscriptions,
+        revenueThisMonth: revenueThisMonth || 0,
+        revenueLastMonth: revenueLastMonth || 0,
+        totalRevenue: totalRevenue || 0,
+      },
+    });
+  } catch (err) {
+    console.error(err);
+    res
+      .status(500)
+      .json({ success: false, message: "Failed to fetch dashboard stats" });
   }
 };

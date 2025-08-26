@@ -9,8 +9,6 @@ const CLOUDFRONT_DOMAIN = process.env.CLOUDFRONT_DOMAIN;
 
 exports.getSubjects = async (req, res) => {
   try {
-    const userId = req.user.userId;
-    const role = req.user.role;
     const { libraryId } = req.params;
     const page = parseInt(req.query.page) || 1;
     const limit = parseInt(req.query.limit) || 10;
@@ -29,20 +27,6 @@ exports.getSubjects = async (req, res) => {
       libraryId,
       deletedAt: null,
     };
-
-    if (role && role.toLowerCase() === "student") {
-      const subscriptions = await Subscription.findAll({
-        where: { userId, libraryId, isPaid: true, isActive: true },
-        attributes: ["libraryId"],
-      });
-
-      if (subscriptions.length === 0) {
-        return res.status(200).json({
-          data: [],
-          pagination: { total: 0, page, pages: 0 },
-        });
-      }
-    }
 
     const { rows: subjects, count: total } = await Subject.findAndCountAll({
       where: subjectFilter,
@@ -73,8 +57,6 @@ exports.getSubjects = async (req, res) => {
 exports.getSubjectById = async (req, res) => {
   try {
     const { subjectId } = req.params;
-    const userId = req.user.userId;
-    const role = req.user.role;
 
     const subject = await Subject.findOne({
       where: { subjectId, deletedAt: null },
@@ -83,24 +65,6 @@ exports.getSubjectById = async (req, res) => {
     if (!subject) {
       const error = Errors.NotFoundError("Subject", subjectId);
       return res.status(error.status).json({ message: error.message });
-    }
-
-    if (role && role.toLowerCase() === "student") {
-      const subscription = await Subscription.findOne({
-        where: {
-          userId,
-          libraryId: subject.libraryId,
-          isPaid: true,
-          isActive: true,
-        },
-      });
-
-      if (!subscription) {
-        return res.status(403).json({
-          message:
-            "Access denied: You are not subscribed to this subject's library.",
-        });
-      }
     }
 
     return res.status(200).send({

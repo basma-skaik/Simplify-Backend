@@ -15,4 +15,26 @@ router.post(
   discountController.validateDiscount
 );
 
+// New routes
+router.get(
+  "/",
+  [authJwt.verifyToken, authJwt.checkAdmin],
+  discountController.getAllDiscounts
+);
+router.put(
+  "/:discountId",
+  [authJwt.verifyToken, authJwt.checkAdmin],
+  discountController.updateDiscount
+);
+router.delete(
+  "/:discountId",
+  [authJwt.verifyToken, authJwt.checkAdmin],
+  discountController.deleteDiscount
+);
+router.patch(
+  "/:discountId/inactivate",
+  [authJwt.verifyToken, authJwt.checkAdmin],
+  discountController.inactivateDiscount
+);
+
 module.exports = router;

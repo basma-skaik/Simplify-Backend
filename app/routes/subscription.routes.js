@@ -57,4 +57,11 @@ router.put(
   subscriptionController.cancelSubscription
 );
 
+// Set Subscription Duration
+router.post(
+  "/setSubscriptionDuration",
+  [authJwt.verifyToken, authJwt.checkAdmin],
+  subscriptionController.setSubscriptionDuration
+);
+
 module.exports = router;

@@ -30,4 +30,10 @@ router.post(
   adminController.createUpdate
 );
 
+router.get(
+  "/dashboard-stats",
+  [authJwt.verifyToken, authJwt.checkAdmin],
+  adminController.getDashboardStats
+);
+
 module.exports = router;

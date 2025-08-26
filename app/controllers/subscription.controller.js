@@ -3,6 +3,7 @@ const Subscription = db.Subscription;
 const Discount = db.Discount;
 const Library = db.Library;
 const User = db.User;
+const SubscriptionSettings = db.SubscriptionSettings;
 const upload = require("../middlewares/fileUpload");
 const Errors = require("../utils/customErrors");
 
@@ -11,7 +12,7 @@ exports.createSubscription = async (req, res) => {
   try {
     const userId = req.user.userId;
     const { libraryId } = req.params;
-    const { startDate, endDate, code } = req.body;
+    const { code } = req.body;
 
     if (!libraryId) {
       return res.status(400).json({ message: "Library ID is required" });
@@ -25,8 +26,25 @@ exports.createSubscription = async (req, res) => {
     if (existing) {
       const error = Errors.DuplicateUserError(userId);
       return res.status(error.status).json({
-        message: `User ${userId} is already subscribed to library ${libraryId}.`,
+        message: `User ${userId} is already subscribed to library ${libraryId} and subscriptionId: ${existing.subscriptionId}`,
       });
+    }
+
+    // === Fetch subscription duration setting ===
+    const setting = await SubscriptionSettings.findOne();
+    if (!setting) {
+      return res
+        .status(500)
+        .json({ message: "Subscription duration setting not configured." });
+    }
+
+    const startDate = new Date();
+    let endDate = new Date(startDate);
+
+    if (setting.durationUnit === "days") {
+      endDate.setDate(endDate.getDate() + setting.durationValue);
+    } else if (setting.durationUnit === "months") {
+      endDate.setMonth(endDate.getMonth() + setting.durationValue);
     }
 
     let discount = null;
@@ -86,8 +104,8 @@ exports.createSubscription = async (req, res) => {
     const subscription = await Subscription.create({
       userId,
       libraryId,
-      startDate: startDate || new Date(),
-      endDate: endDate || null,
+      startDate,
+      endDate,
       isActive: true,
       isPaid: false,
       paymentStatus: "pending",
@@ -199,15 +217,24 @@ exports.submitPaymentProof = async (req, res) => {
 // Admin fetches all payments for review
 exports.getAllPayments = async (req, res) => {
   try {
-    const payments = await Subscription.findAll({
-      where: { isActive: true },
-      include: [
-        {
-          model: User,
-          attributes: ["fullName", "phone"],
-        },
-      ],
-    });
+    const page = parseInt(req.query.page) || 1; // default page 1
+    const limit = parseInt(req.query.limit) || 10; // default 10 per page
+    const offset = (page - 1) * limit;
+
+    const { rows: payments, count: total } = await Subscription.findAndCountAll(
+      {
+        include: [
+          {
+            model: User,
+            attributes: ["fullName", "phone"],
+          },
+        ],
+        limit,
+        offset,
+        order: [["createdAt", "DESC"]],
+      }
+    );
+
     res.status(200).json({
       data: payments.map((p) => ({
         subscriptionId: p.subscriptionId,
@@ -230,6 +257,11 @@ exports.getAllPayments = async (req, res) => {
           phone: p.User?.phone,
         },
       })),
+      pagination: {
+        total,
+        page,
+        pages: Math.ceil(total / limit),
+      },
     });
   } catch (err) {
     const error = Errors.InternalServerError(err);
@@ -357,5 +389,44 @@ exports.cancelSubscription = async (req, res) => {
     return res
       .status(error.status)
       .json({ message: error.message, details: error.details });
+  }
+};
+
+exports.setSubscriptionDuration = async (req, res) => {
+  try {
+    const { durationValue, durationUnit } = req.body;
+
+    if (!durationValue || !durationUnit) {
+      return res
+        .status(400)
+        .json({ message: "durationValue and durationUnit are required." });
+    }
+
+    if (!["days", "months"].includes(durationUnit)) {
+      return res
+        .status(400)
+        .json({ message: "durationUnit must be 'days' or 'months'." });
+    }
+
+    // Only one setting is active at a time (replace/update)
+    let setting = await SubscriptionSettings.findOne();
+    if (setting) {
+      setting.durationValue = durationValue;
+      setting.durationUnit = durationUnit;
+      await setting.save();
+    } else {
+      setting = await SubscriptionSettings.create({
+        durationValue,
+        durationUnit,
+      });
+    }
+
+    return res.status(200).json({
+      message: "Subscription duration setting updated successfully.",
+      data: setting,
+    });
+  } catch (err) {
+    const error = Errors.InternalServerError(err);
+    return res.status(error.status).json({ message: error.message });
   }
 };

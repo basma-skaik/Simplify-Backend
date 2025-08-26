@@ -87,8 +87,6 @@ if (process.env.NODE_ENV === "production") {
         }
 
         user.password = await bcrypt.hash(text, 10);
-        user.verificationCode = null;
-        user.verificationCodeExpiresAt = null;
         await user.save();
 
         delete sessionState[chatId];
@@ -96,20 +94,18 @@ if (process.env.NODE_ENV === "production") {
         return sendMainMenu(chatId);
       }
 
-      // === Step: Waiting for Verification Code ===
-      if (sessionState[chatId]?.step === "AWAITING_VERIFICATION_CODE") {
-        const user = await User.findOne({ where: { verificationCode: text } });
+      // === Step: Waiting for Phone Number Verification ===
+      if (sessionState[chatId]?.step === "AWAITING_PHONE_NUMBER") {
+        const user = await User.findOne({ where: { phone: text } });
         if (!user) {
           return sendTelegramMessage(
             chatId,
-            "❌ Invalid code. Please try again."
+            "❌ No account found with that phone number. Please try again."
           );
         }
 
         user.telegramChatId = chatId;
         user.isVerified = true;
-        user.verificationCode = null;
-        user.verificationCodeExpiresAt = null;
         await user.save();
 
         delete sessionState[chatId];
@@ -150,7 +146,7 @@ if (process.env.NODE_ENV === "production") {
         } else {
           await sendTelegramMessage(
             chatId,
-            "👋 Welcome! Please click *Verification* in the menu to link your account."
+            "👋 Welcome! Please click Verification in the menu to link your account."
           );
         }
 
@@ -173,7 +169,7 @@ if (process.env.NODE_ENV === "production") {
     const action = callbackQuery.data;
 
     try {
-      // === One-click Verification (ask for code) ===
+      // === Verification with Phone Number ===
       if (action === "VERIFY") {
         const user = await User.findOne({ where: { telegramChatId: chatId } });
 
@@ -184,11 +180,12 @@ if (process.env.NODE_ENV === "production") {
           ).then(() => sendMainMenu(chatId));
         }
 
-        sessionState[chatId] = { step: "AWAITING_VERIFICATION_CODE" };
+        sessionState[chatId] = { step: "AWAITING_PHONE_NUMBER" };
 
         return sendTelegramMessage(
           chatId,
-          "🔐 Please send the verification code you received during signup:"
+          `🔐 To verify your account:\n\n` +
+            `📱 Please type the phone number you used during signup using this format +20XXXXXXXXXX.`
         );
       }
 
