@@ -1,6 +1,10 @@
 const { S3Client, GetObjectCommand } = require("@aws-sdk/client-s3");
+const crypto = require("crypto");
 const { InternalServerError } = require("../utils/customErrors");
 const { S3_BUCKET_NAME, AWS_REGION } = process.env;
+
+// AES-256 key (32 bytes). In production, generate per-session and share securely.
+const AES_SECRET_KEY = crypto.randomBytes(32); // store securely per session/user
 
 const s3 = new S3Client({
   region: AWS_REGION,
@@ -25,8 +29,21 @@ exports.streamFileFromS3 = async (req, res) => {
 
     const { Body, ContentType } = await s3.send(command);
 
-    res.setHeader("Content-Type", ContentType || "application/octet-stream");
-    Body.pipe(res);
+    /**Send the IV (initialization vector) and a session key alongside the response
+     * (the key would normally be shared securely, e.g., via HTTPS + user session). */
+    // Generate random IV for this stream
+    const iv = crypto.randomBytes(16);
+
+    // Create cipher stream
+    const cipher = crypto.createCipheriv("aes-256-ctr", AES_SECRET_KEY, iv);
+
+    // Send IV in headers so client knows how to decrypt
+    res.setHeader("X-IV", iv.toString("hex"));
+    res.setHeader("X-Content-Type", ContentType || "application/octet-stream");
+    res.setHeader("Content-Type", "application/octet-stream");
+
+    // Pipe S3 stream -> encrypt -> response
+    Body.pipe(cipher).pipe(res);
   } catch (err) {
     const error = InternalServerError(err);
     return res.status(error.status).json({ message: error.message });

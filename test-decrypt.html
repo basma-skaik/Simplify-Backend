@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+  <meta charset="UTF-8">
+  <title>Test File Decryption</title>
+</head>
+
+<body>
+  <button
+    onclick="fetchAndDecrypt('http://localhost:3000/api/files/?key=uploads/1755958478132-128d84f2-74e1-441a-b593-414c945dfab9-Medical_Lecture.docx')">
+    Fetch & Decrypt File
+  </button>
+
+  <script>
+    async function fetchAndDecrypt(url) {
+      const response = await fetch(url);
+      const ivHex = response.headers.get("X-IV");
+      const contentType = response.headers.get("X-Content-Type") || "application/octet-stream";
+      const iv = new Uint8Array(ivHex.match(/.{1,2}/g).map(byte => parseInt(byte, 16)));
+      const encryptedData = new Uint8Array(await response.arrayBuffer());
+
+      // ⚠️ For testing: paste the same AES_SECRET_KEY from backend here
+      const rawKey = new Uint8Array([
+        /* your 32 byte AES_SECRET_KEY here */
+      ]);
+      const key = await crypto.subtle.importKey(
+        "raw",
+        rawKey,
+        { name: "AES-CTR" },
+        false,
+        ["decrypt"]
+      );
+
+      const decrypted = await crypto.subtle.decrypt(
+        { name: "AES-CTR", counter: iv, length: 64 },
+        key,
+        encryptedData
+      );
+
+      const blob = new Blob([decrypted], { type: contentType });
+      const urlBlob = URL.createObjectURL(blob);
+      window.open(urlBlob, "_blank");
+    }
+  </script>
+</body>
+
+</html>

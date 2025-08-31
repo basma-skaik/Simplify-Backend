@@ -83,6 +83,10 @@ app.use("/api/subject", subjectRoutes);
 app.use("/api/discount", discountRoutes);
 app.use("/api/files", filesRoutes);
 
+app.get("/api/files/test-decrypt", (req, res) => {
+  res.sendFile(path.join(__dirname, "test-decrypt.html"));
+});
+
 // Get local IP address
 function getLocalExternalIP() {
   const interfaces = os.networkInterfaces();
