@@ -5,10 +5,7 @@ const { S3_BUCKET_NAME, AWS_REGION } = process.env;
 require("dotenv").config();
 
 // AES-256 key (32 bytes). In production, generate per-session and share securely.
-const AES_SECRET_KEY = Buffer.from(
-  "3d9f4e7c8a1b0f6e5d4c3b2a99887766554433221100ffeeddccbbaa99887766",
-  "hex"
-); // store securely per session/user
+const AES_SECRET_KEY = Buffer.from(process.env.AES_SECRET_KEY, "hex"); // store securely per session/user
 
 const s3 = new S3Client({
   region: AWS_REGION,

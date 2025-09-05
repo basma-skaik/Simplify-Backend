@@ -1,3 +1,4 @@
+const axios = require("axios");
 const db = require("../../db/models");
 const Subscription = db.Subscription;
 const Discount = db.Discount;
@@ -6,6 +7,160 @@ const User = db.User;
 const SubscriptionSettings = db.SubscriptionSettings;
 const upload = require("../middlewares/fileUpload");
 const Errors = require("../utils/customErrors");
+const { sequelize } = db;
+
+// =============================
+// 1. Create Paymob Payment Intent (no DB insert yet)
+// =============================
+exports.startPayment = async (req, res) => {
+  try {
+    const userId = req.user.userId;
+    const { libraryId } = req.params;
+    const { code } = req.body;
+
+    // Fetch library
+    const library = await Library.findByPk(libraryId);
+    if (!library) return res.status(404).json({ message: "Library not found" });
+
+    let finalPrice = library.price;
+
+    // Apply discount (if valid)
+    if (code) {
+      const discount = await Discount.findOne({
+        where: { code, isActive: true },
+        include: [
+          { model: Library, where: { libraryId }, through: { attributes: [] } },
+        ],
+      });
+
+      if (!discount)
+        return res.status(400).json({ message: "Invalid discount code" });
+
+      const now = new Date();
+      if (
+        (discount.startDate && now < discount.startDate) ||
+        (discount.endDate && now > discount.endDate)
+      ) {
+        return res.status(400).json({ message: "Discount expired" });
+      }
+
+      if (
+        discount.usageLimit !== null &&
+        discount.usageCount >= discount.usageLimit
+      ) {
+        return res.status(400).json({ message: "Discount limit reached" });
+      }
+
+      finalPrice -= (library.price * discount.percentage) / 100;
+
+      discount.usageCount += 1;
+      await discount.save();
+    }
+
+    // Create payment session on Paymob
+    const paymobRes = await axios.post(
+      "https://accept.paymob.com/v1/intention/",
+      {
+        amount: Math.round(finalPrice * 100),
+        currency: "EGP",
+        merchant_order_id: `${userId}-${Date.now()}`,
+        integration_id: 5265255, // your Online Card integration ID
+        payment_methods: [5265255], // use integration ID here, not [1]
+        billing_data: {
+          apartment: "NA",
+          email: "student@example.com",
+          floor: "NA",
+          first_name: "Student",
+          street: "NA",
+          building: "NA",
+          phone_number: "+201000000000",
+          shipping_method: "NA",
+          postal_code: "00000",
+          city: "Cairo",
+          country: "EG",
+          last_name: "User",
+          state: "NA",
+        },
+      },
+      {
+        headers: {
+          Authorization: `Token ${process.env.PAYMOB_SECRET_KEY}`,
+          "Content-Type": "application/json",
+        },
+      }
+    );
+
+    const checkoutUrl = `https://accept.paymob.com/unifiedcheckout/?publicKey=${process.env.PAYMOB_PUBLIC_KEY}&clientSecret=${paymobRes.data.client_secret}`;
+
+    return res.status(201).json({
+      message: "Redirect user to Paymob to complete payment",
+      pay_url: checkoutUrl,
+    });
+  } catch (err) {
+    console.error("Paymob error:", err.response?.data || err.message);
+    return res.status(500).json({ message: "Payment initiation failed" });
+  }
+};
+
+// =============================
+// 2. Paymob Webhook → Create Subscription in DB
+// =============================
+exports.handleWebhook = async (req, res) => {
+  const t = await sequelize.transaction();
+  try {
+    const { obj } = req.body;
+
+    if (!obj || !obj.success) return res.sendStatus(400);
+
+    const [userId, ts] = obj.merchant_order_id.split("-"); // we encoded userId in merchant_order_id
+    const libraryId = obj.order.items?.[0]?.library_id || null; // depends on your Paymob setup
+
+    if (!userId || !libraryId) {
+      await t.rollback();
+      return res.status(400).json({ message: "Missing data in webhook" });
+    }
+
+    // Fetch subscription duration settings
+    const setting = await SubscriptionSettings.findOne();
+    if (!setting) {
+      await t.rollback();
+      return res.status(500).json({ message: "Subscription settings missing" });
+    }
+
+    const startDate = new Date();
+    let endDate = new Date(startDate);
+    if (setting.durationUnit === "days") {
+      endDate.setDate(endDate.getDate() + setting.durationValue);
+    } else if (setting.durationUnit === "months") {
+      endDate.setMonth(endDate.getMonth() + setting.durationValue);
+    }
+
+    // Insert subscription only after successful payment
+    await Subscription.create(
+      {
+        userId,
+        libraryId,
+        startDate,
+        endDate,
+        isActive: true,
+        isPaid: true,
+        paymentStatus: "paid",
+        paymentAmount: obj.amount_cents / 100,
+        transactionId: obj.id,
+        paymentMethod: obj.payment_method || "card",
+        createdBy: userId,
+      },
+      { transaction: t }
+    );
+
+    await t.commit();
+    res.sendStatus(200);
+  } catch (err) {
+    await t.rollback();
+    console.error("Webhook error:", err);
+    res.sendStatus(500);
+  }
+};
 
 // Create subscription (starts unpaid and payment info empty)
 exports.createSubscription = async (req, res) => {

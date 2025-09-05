@@ -4,12 +4,26 @@ const { authJwt } = require("../middlewares");
 const upload = require("../middlewares/fileUpload");
 const subscriptionController = require("../controllers/subscription.controller");
 
-// User subscribes to a library (creates unpaid subscription)
+// Step 1: start payment (generate Paymob URL)
 router.post(
   "/library/:libraryId",
   [authJwt.verifyToken, authJwt.checkStudent],
-  subscriptionController.createSubscription
+  subscriptionController.startPayment
 );
+
+// Step 2: Paymob webhook (creates subscription in DB)
+router.post(
+  "/webhook",
+  [authJwt.verifyToken, authJwt.checkStudent],
+  subscriptionController.handleWebhook
+);
+
+// User subscribes to a library (creates unpaid subscription)
+// router.post(
+//   "/library/:libraryId",
+//   [authJwt.verifyToken, authJwt.checkStudent],
+//   subscriptionController.createSubscription
+// );
 
 // Student submits payment proof with image upload
 router.put(
