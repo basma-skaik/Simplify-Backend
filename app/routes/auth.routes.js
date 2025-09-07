@@ -14,14 +14,22 @@ router.post(
   authController.signup
 );
 
+router.post(
+  "/verify-code",
+  [validateRequest.validateCode],
+  authController.verifyCode
+);
+
 router.post("/login", [validateRequest.validateLogin], authController.login);
 
-router.post("/logout", [authJwt.verifyToken], authController.logout);
+router.post("/forgot-password", authController.forgotPassword);
 
 router.post(
-  "/request-reset-password",
+  "/reset-password",
   [validateRequest.validateResetPassword],
-  authController.requestResetPassword
+  authController.resetPassword
 );
+
+router.post("/logout", [authJwt.verifyToken], authController.logout);
 
 module.exports = router;

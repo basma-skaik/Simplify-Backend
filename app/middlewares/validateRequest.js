@@ -1,6 +1,9 @@
-const { signupValidationSchema } = require("../validation");
-const { loginValidationSchema } = require("../validation");
-const { resetPasswordValidationSchema } = require("../validation");
+const {
+  signupValidationSchema,
+  codeValidationSchema,
+  resetPasswordValidationSchema,
+  loginValidationSchema,
+} = require("../validation");
 
 const validateSignup = (req, res, next) => {
   const { error } = signupValidationSchema.validate(req.body);
@@ -32,4 +35,17 @@ const validateResetPassword = (req, res, next) => {
   next();
 };
 
-module.exports = { validateSignup, validateLogin, validateResetPassword };
+const validateCode = (req, res, next) => {
+  const { error } = codeValidationSchema.validate(req.body);
+  if (error) {
+    return res.status(400).send({ message: error.details[0].message });
+  }
+  next();
+};
+
+module.exports = {
+  validateSignup,
+  validateLogin,
+  validateResetPassword,
+  validateCode,
+};

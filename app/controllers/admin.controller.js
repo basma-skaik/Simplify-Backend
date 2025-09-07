@@ -13,10 +13,10 @@ const {
   generateSummaryFromText,
 } = require("../utils/openai");
 const { extractTextAndImagesFromFile } = require("../utils/fileProcessor");
-const {
-  sendTelegramMessage,
-  sendTelegramMedia,
-} = require("../utils/telegramBot");
+// const {
+//   sendTelegramMessage,
+//   sendTelegramMedia,
+// } = require("../utils/telegramBot");
 const { downloadFileFromUrl, safeDelete } = require("../utils/s3Downloader");
 const markdownToStyledHtml = require("../utils/markdownToStyledHtml");
 const os = require("os");
@@ -216,73 +216,73 @@ exports.generateStructuredCourse = async (req, res) => {
   }
 };
 
-exports.createUpdate = async (req, res) => {
-  try {
-    const adminId = req.user.userId;
-    const { title, message } = req.body;
+// exports.createUpdate = async (req, res) => {
+//   try {
+//     const adminId = req.user.userId;
+//     const { title, message } = req.body;
 
-    if (!title || !message) {
-      return res
-        .status(400)
-        .json({ message: "Title and message are required." });
-    }
+//     if (!title || !message) {
+//       return res
+//         .status(400)
+//         .json({ message: "Title and message are required." });
+//     }
 
-    let media = null;
-    if (req.file && req.file.location) {
-      media = req.file.location;
-    }
+//     let media = null;
+//     if (req.file && req.file.location) {
+//       media = req.file.location;
+//     }
 
-    // Save the update in DB including media path if any
-    const newUpdate = await Update.create({
-      title,
-      message,
-      media,
-      createdBy: adminId,
-      createdAt: new Date(),
-    });
+//     // Save the update in DB including media path if any
+//     const newUpdate = await Update.create({
+//       title,
+//       message,
+//       media,
+//       createdBy: adminId,
+//       createdAt: new Date(),
+//     });
 
-    // Fetch all verified users with telegramChatId
-    const users = await User.findAll({
-      where: {
-        isVerified: true,
-        telegramChatId: { [db.Sequelize.Op.ne]: null },
-      },
-    });
+//     // Fetch all verified users with telegramChatId
+//     const users = await User.findAll({
+//       where: {
+//         isVerified: true,
+//         telegramChatId: { [db.Sequelize.Op.ne]: null },
+//       },
+//     });
 
-    // Telegram message text (markdown)
-    const telegramMessage = `📢 *New Update*\n\n*${title}*\n${message}`;
+//     // Telegram message text (markdown)
+//     const telegramMessage = `📢 *New Update*\n\n*${title}*\n${message}`;
 
-    // Send message (with media if exists) to all verified users
-    for (const user of users) {
-      if (user.telegramChatId) {
-        if (media) {
-          // Send media with caption
-          await sendTelegramMedia(
-            user.telegramChatId,
-            media,
-            telegramMessage,
-            "photo"
-          );
-        } else {
-          // Send text message only
-          await sendTelegramMessage(user.telegramChatId, telegramMessage, {
-            parse_mode: "Markdown",
-          });
-        }
-      }
-    }
+//     // Send message (with media if exists) to all verified users
+//     for (const user of users) {
+//       if (user.telegramChatId) {
+//         if (media) {
+//           // Send media with caption
+//           await sendTelegramMedia(
+//             user.telegramChatId,
+//             media,
+//             telegramMessage,
+//             "photo"
+//           );
+//         } else {
+//           // Send text message only
+//           await sendTelegramMessage(user.telegramChatId, telegramMessage, {
+//             parse_mode: "Markdown",
+//           });
+//         }
+//       }
+//     }
 
-    res.status(201).json({
-      message: "Update created and sent successfully.",
-      data: {
-        newUpdate,
-      },
-    });
-  } catch (error) {
-    console.error("Error creating update:", error);
-    res.status(500).json({ message: "Internal server error." });
-  }
-};
+//     res.status(201).json({
+//       message: "Update created and sent successfully.",
+//       data: {
+//         newUpdate,
+//       },
+//     });
+//   } catch (error) {
+//     console.error("Error creating update:", error);
+//     res.status(500).json({ message: "Internal server error." });
+//   }
+// };
 
 exports.getDashboardStats = async (req, res) => {
   try {

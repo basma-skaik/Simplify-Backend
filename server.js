@@ -6,9 +6,9 @@ const path = require("path");
 const os = require("os");
 require("dotenv").config();
 
-if (process.env.NODE_ENV === "production") {
-  require("./app/utils/telegramBot");
-}
+// if (process.env.NODE_ENV === "production") {
+//   require("./app/utils/telegramBot");
+// }
 
 const authRoutes = require("./app/routes/auth.routes");
 const adminRoutes = require("./app/routes/admin.routes");
@@ -82,10 +82,6 @@ app.use("/api/university", universityRoutes);
 app.use("/api/subject", subjectRoutes);
 app.use("/api/discount", discountRoutes);
 app.use("/api/files", filesRoutes);
-
-app.get("/api/files/test-decrypt", (req, res) => {
-  res.sendFile(path.join(__dirname, "test-decrypt.html"));
-});
 
 // Get local IP address
 function getLocalExternalIP() {

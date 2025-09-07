@@ -1,13 +1,23 @@
 const Joi = require("joi");
 
 const resetPasswordValidationSchema = Joi.object({
-  phone: Joi.string()
-    .pattern(/^\+?[1-9]\d{1,14}$/)
+  email: Joi.string()
+    .email({ tlds: { allow: false } })
     .required()
     .messages({
-      "string.pattern.base":
-        "Phone number must be in WhatsApp international format, e.g., +972599123456",
-      "string.empty": "Phone number is required",
+      "string.email": "Please enter a valid email address",
+      "string.empty": "Email is required",
+    }),
+  newPassword: Joi.string().min(6).required().messages({
+    "string.min": "Password must be at least 6 characters long",
+    "string.empty": "Password is required",
+  }),
+  code: Joi.string()
+    .pattern(/^\d{6}$/)
+    .required()
+    .messages({
+      "string.pattern.base": "Code must be exactly 6 digits",
+      "string.empty": "Code is required",
     }),
 });
 

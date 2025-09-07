@@ -24,11 +24,11 @@ router.post(
   adminController.generateStructuredCourse
 );
 
-router.post(
-  "/create-update",
-  [authJwt.verifyToken, authJwt.checkAdmin, upload.singleToS3("media")],
-  adminController.createUpdate
-);
+// router.post(
+//   "/create-update",
+//   [authJwt.verifyToken, authJwt.checkAdmin, upload.singleToS3("media")],
+//   adminController.createUpdate
+// );
 
 router.get(
   "/dashboard-stats",

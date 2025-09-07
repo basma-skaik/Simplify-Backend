@@ -7,6 +7,12 @@ const signupValidationSchema = Joi.object({
     "string.empty": "Full name is required",
     "string.min": "Full name should be at least 3 characters",
   }),
+
+  email: Joi.string().email().required().messages({
+    "string.email": "Please enter a valid email",
+    "string.empty": "Email is required",
+  }),
+
   password: Joi.string().min(6).required().messages({
     "string.min": "Password must be at least 6 characters",
     "string.empty": "Password is required",

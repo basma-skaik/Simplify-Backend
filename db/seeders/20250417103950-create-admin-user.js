@@ -15,6 +15,7 @@ module.exports = {
           {
             user_id: 1,
             full_name: "Basma Skaik",
+            email: "basmahskaik@gmail.com",
             password: hashedPassword, // Store the hashed password
             phone: "+972502091566",
             is_verified: 1,

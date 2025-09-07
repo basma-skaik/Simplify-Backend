@@ -6,15 +6,22 @@ module.exports = (sequelize, Sequelize) => {
     "User",
     {
       userId: {
-        type: Sequelize.INTEGER,
-        primaryKey: true,
+        allowNull: false,
         autoIncrement: true,
+        primaryKey: true,
+        type: Sequelize.INTEGER,
         field: "user_id",
       },
       fullName: {
         type: Sequelize.STRING,
         allowNull: false,
         field: "full_name",
+      },
+      email: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        unique: true,
+        field: "email",
       },
       password: {
         type: Sequelize.STRING,
@@ -48,11 +55,20 @@ module.exports = (sequelize, Sequelize) => {
         allowNull: true,
         field: "verification_code_expires_at",
       },
-      telegramChatId: {
-        type: Sequelize.BIGINT, // 64-bit integer
+      resetPasswordToken: {
+        type: Sequelize.STRING,
         allowNull: true,
-        unique: true, // Optional: to ensure no duplicates
-        field: "telegram_chat_id",
+        field: "reset_password_token",
+      },
+      resetPasswordExpiresAt: {
+        type: Sequelize.DATE,
+        allowNull: true,
+        field: "reset_password_expires_at",
+      },
+      rememberMeToken: {
+        type: Sequelize.STRING,
+        allowNull: true,
+        field: "remember_me_token",
       },
       createdAt: {
         type: Sequelize.DATE,
