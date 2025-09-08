@@ -16,9 +16,17 @@ exports.signup = async (req, res) => {
   try {
     const { fullName, email, phone, password } = req.body;
 
-    const existingUser = await User.findOne({ where: { email, phone } });
+    // ✅ Check if email OR phone already exists
+    const existingUser = await User.findOne({
+      where: {
+        [db.Sequelize.Op.or]: [{ email }, { phone }],
+      },
+    });
+
     if (existingUser) {
-      return res.status(400).send({ message: "User already registered" });
+      return res
+        .status(400)
+        .send({ message: "User already registered with this email or phone" });
     }
 
     const hashedPassword = bcrypt.hashSync(password, 10);
@@ -63,7 +71,7 @@ exports.signup = async (req, res) => {
     // Handle duplicate phone/email
     if (error.name === "SequelizeUniqueConstraintError") {
       return res.status(400).send({
-        message: "User already registered with those email and phone",
+        message: "User already registered with this email or phone",
       });
     }
 
@@ -125,12 +133,28 @@ exports.login = async (req, res) => {
   try {
     const { email, phone, password, rememberMe } = req.body;
 
-    const user = await User.findOne({ where: { email, phone } });
+    if (!email && !phone) {
+      return res.status(400).json({
+        status: "fail",
+        message: "Please provide either email or phone to login",
+      });
+    }
+
+    let user;
+
+    if (email && phone) {
+      // 🔒 Match both together
+      user = await User.findOne({ where: { email, phone } });
+    } else if (email) {
+      user = await User.findOne({ where: { email } });
+    } else if (phone) {
+      user = await User.findOne({ where: { phone } });
+    }
 
     if (!user) {
       return res.status(404).json({
         status: "fail",
-        message: `Invalid email ${email} or phone ${phone}`,
+        message: "User not found with provided credentials",
       });
     }
 

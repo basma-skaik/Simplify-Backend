@@ -7,7 +7,7 @@ const checkDuplicatePhone = async (req, res, next) => {
 
     if (user) {
       return res.status(400).send({
-        message: "Failed! Phone is already in use!",
+        message: "Phone is already in use!",
       });
     }
 
@@ -23,7 +23,7 @@ const checkRoleExisted = async (req, res, next) => {
     const role = req.body.role;
     if (role && role !== "student" && role !== "admin") {
       return res.status(400).send({
-        message: `Failed! Role ${role} does not exist.`,
+        message: `Role ${role} does not exist.`,
       });
     }
 
