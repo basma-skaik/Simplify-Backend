@@ -111,43 +111,44 @@ exports.generateStructuredCourse = async (req, res) => {
     // Convert markdown to styled HTML
     const styledHtml = markdownToStyledHtml(structuredText);
 
-    // Generate PDF from HTML using Puppeteer with timeout disabled and domcontentloaded event
-    const browser = await puppeteer.launch({
-      headless: true,
-      args: ["--no-sandbox", "--disable-setuid-sandbox"],
-    });
-    const page = await browser.newPage();
+    // // Generate PDF from HTML using Puppeteer with timeout disabled and domcontentloaded event
+    // const browser = await puppeteer.launch({
+    //   headless: true,
+    //   args: ["--no-sandbox", "--disable-setuid-sandbox"],
+    // });
+    // const page = await browser.newPage();
 
-    await page.setContent(styledHtml, {
-      waitUntil: "domcontentloaded",
-      timeout: 0, // disable timeout to prevent navigation timeout errors
-    });
+    // await page.setContent(styledHtml, {
+    //   waitUntil: "domcontentloaded",
+    //   timeout: 0, // disable timeout to prevent navigation timeout errors
+    // });
 
-    // Generate PDF
-    const pdfBuffer = await page.pdf({ format: "A4" });
+    // // Generate PDF
+    // const pdfBuffer = await page.pdf({ format: "A4" });
 
-    await browser.close();
+    // await browser.close();
 
-    // Use first slide file name or fallback
-    const slideFiles = req.files?.slides || [];
-    let lectureName = "Lecture";
+    // // Use first slide file name or fallback
+    // const slideFiles = req.files?.slides || [];
+    // let lectureName = "Lecture";
 
-    if (slideFiles.length) {
-      lectureName = path.parse(slideFiles[0].originalname).name;
-    }
+    // if (slideFiles.length) {
+    //   lectureName = path.parse(slideFiles[0].originalname).name;
+    // }
 
-    // Upload PDF to S3 and get the key
-    const pdfKey = await uploadBufferToS3(
-      pdfBuffer,
-      `${lectureName} 3G Lecture Slide.pdf`,
-      "application/pdf"
-    );
+    // // Upload PDF to S3 and get the key
+    // const pdfKey = await uploadBufferToS3(
+    //   pdfBuffer,
+    //   `${lectureName} 3G Lecture Slide.pdf`,
+    //   "application/pdf"
+    // );
 
     // Create Lecture record
     const newLecture = await Lecture.create({
       name: lectureName,
       summary: null,
-      lecture3g: pdfKey,
+      // lecture3g: pdfKey,
+      lecture3g: styledHtml,
       slides: slidesKeys,
       pastExamQuestions: pastExamQuestionsKeys,
       records: recordsKeys,

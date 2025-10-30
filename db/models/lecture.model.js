@@ -26,7 +26,7 @@ module.exports = (sequelize, Sequelize) => {
         field: "cover_img",
       },
       lecture3g: {
-        type: Sequelize.JSON,
+        type: Sequelize.TEXT("long"),
         allowNull: false,
         field: "lecture3g",
       },

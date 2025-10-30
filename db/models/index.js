@@ -34,6 +34,7 @@ db.SubscriptionSettings = require("./subscription_settings.model")(
   sequelize,
   Sequelize
 );
+db.Flashcard = require("./flashcard.model")(sequelize, Sequelize);
 
 // Establish relationships
 // User
@@ -81,5 +82,10 @@ db.Library.belongsToMany(db.Discount, {
 // Optional: Subscription ↔ Discount (1:M) if you want to track applied discount
 db.Discount.hasMany(db.Subscription, { foreignKey: "discountId" });
 db.Subscription.belongsTo(db.Discount, { foreignKey: "discountId" });
+
+// Lecture
+// Lecture ↔ Flashcard (1:M)
+db.Lecture.hasMany(db.Flashcard, { foreignKey: "lectureId" });
+db.Flashcard.belongsTo(db.Lecture, { foreignKey: "lectureId" });
 
 module.exports = db;

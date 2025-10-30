@@ -43,7 +43,7 @@ app.set("trust proxy", true);
 
 app.use(
   cors({
-    origin: process.env.FRONTEND_URL || "https://simplify-md.vercel.app",
+    origin: process.env.FRONTEND_URL || "https://www.simplifymd.tech/",
     credentials: true,
   })
 );

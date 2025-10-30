@@ -34,7 +34,8 @@ exports.getLectures = async (req, res) => {
       overview: lecture.overview,
       summary: lecture.summary,
       coverImg: lecture.coverImg,
-      lecture3g: Array.isArray(lecture.lecture3g) ? lecture.lecture3g : [],
+      // lecture3g: Array.isArray(lecture.lecture3g) ? lecture.lecture3g : [],
+      lecture3g: lecture.lecture3g || "",
       slides: Array.isArray(lecture.slides) ? lecture.slides : [],
       pastExamQuestions: Array.isArray(lecture.pastExamQuestions)
         ? lecture.pastExamQuestions
@@ -74,7 +75,8 @@ exports.getLectureById = async (req, res) => {
       overview: lecture.overview,
       summary: lecture.summary,
       coverImg: lecture.coverImg,
-      lecture3g: Array.isArray(lecture.lecture3g) ? lecture.lecture3g : [],
+      // lecture3g: Array.isArray(lecture.lecture3g) ? lecture.lecture3g : [],
+      lecture3g: lecture.lecture3g || "",
       slides: Array.isArray(lecture.slides) ? lecture.slides : [],
       pastExamQuestions: Array.isArray(lecture.pastExamQuestions)
         ? lecture.pastExamQuestions
@@ -115,6 +117,7 @@ exports.createLecture = async (req, res) => {
       clinicalSkills,
       resources = [],
       videos = [],
+      lecture3g,
     } = req.body;
 
     if (!name)
@@ -124,7 +127,7 @@ exports.createLecture = async (req, res) => {
       ? `https://${CLOUDFRONT_DOMAIN}/${req.s3Keys.coverImg[0]}`
       : null;
 
-    const lecture3g = req.s3Keys?.lecture3g || []; // all lecture3g files
+    // const lecture3g = req.s3Keys?.lecture3g || []; // all lecture3g files
     const slides = req.s3Keys?.slides || []; // all slides files
     const pastExamQuestions = req.s3Keys?.pastExamQuestions || [];
     const records = req.s3Keys?.records || [];
@@ -199,6 +202,10 @@ exports.updateLecture = async (req, res) => {
       updates.resources = [updates.resources];
     }
 
+    if (updates.lecture3g) {
+      lecture.lecture3g = updates.lecture3g; // just overwrite Markdown text
+    }
+
     // Delete old coverImg if new one uploaded
     if (req.s3Keys?.coverImg?.[0]) {
       if (lecture.coverImg) {
@@ -217,7 +224,7 @@ exports.updateLecture = async (req, res) => {
 
     // Fields that can have multiple files
     const fileFields = [
-      "lecture3g",
+      // "lecture3g",
       "slides",
       "pastExamQuestions",
       "records",

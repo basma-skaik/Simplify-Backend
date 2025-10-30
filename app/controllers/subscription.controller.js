@@ -18,6 +18,10 @@ exports.startPayment = async (req, res) => {
     const { libraryId } = req.params;
     const { code } = req.body;
 
+    // Fetch user for billing data
+    const user = await User.findByPk(userId);
+    if (!user) return res.status(404).json({ message: "User not found" });
+
     // Fetch library
     const library = await Library.findByPk(libraryId);
     if (!library) return res.status(404).json({ message: "Library not found" });
@@ -56,16 +60,54 @@ exports.startPayment = async (req, res) => {
       discount.usageCount += 1;
       await discount.save();
     }
+    // Prepare billing data from user table
+    const [firstName, ...lastNameParts] = user.fullName.split(" ");
+    const billingData = {
+      apartment: "NA",
+      email: user.email,
+      floor: "NA",
+      first_name: firstName,
+      street: "NA",
+      building: "NA",
+      phone_number: user.phone, // format: +201XXXXXXXXX
+      shipping_method: "NA",
+      postal_code: "00000",
+      city: "Cairo",
+      country: "EG",
+      last_name: lastNameParts.join(" ") || "User",
+      state: "NA",
+    };
 
-    // Create payment session on Paymob
+    // Mobile Wallet Integration ID & Payment Method Code
+    const MOBILE_WALLET_INTEGRATION_ID = 5271603; // Replace with your dashboard ID
+    const MOBILE_WALLET_METHOD_CODE = 5271603; // Paymob Mobile Wallet code
+
+    // Create Paymob payment session
+    // const paymobRes = await axios.post(
+    //   "https://accept.paymob.com/v1/intention/",
+    //   {
+    //     amount: Math.round(finalPrice * 100), // in cents
+    //     currency: "EGP",
+    //     merchant_order_id: `${userId}-${Date.now()}`,
+    //     integration_id: MOBILE_WALLET_INTEGRATION_ID,
+    //     payment_methods: [MOBILE_WALLET_METHOD_CODE],
+    //     billing_data: billingData,
+    //   },
+    //   {
+    //     headers: {
+    //       Authorization: `Token ${process.env.PAYMOB_SECRET_KEY}`,
+    //       "Content-Type": "application/json",
+    //     },
+    //   }
+    // );
     const paymobRes = await axios.post(
       "https://accept.paymob.com/v1/intention/",
       {
         amount: Math.round(finalPrice * 100),
         currency: "EGP",
         merchant_order_id: `${userId}-${Date.now()}`,
-        integration_id: 5265255, // your Online Card integration ID
-        payment_methods: [5265255], // use integration ID here, not [1]
+        integration_id: 5271703, // your Online Card integration ID
+        payment_methods: [5271703], // use integration ID here, not [1]
         billing_data: {
           apartment: "NA",
           email: "student@example.com",
@@ -97,8 +139,15 @@ exports.startPayment = async (req, res) => {
       pay_url: checkoutUrl,
     });
   } catch (err) {
-    console.error("Paymob error:", err.response?.data || err.message);
-    return res.status(500).json({ message: "Payment initiation failed" });
+    console.error("Paymob full error:", {
+      status: err.response?.status,
+      headers: err.response?.headers,
+      data: err.response?.data,
+    });
+    return res.status(500).json({
+      message: "Payment initiation failed",
+      error: err.response?.data || err.message,
+    });
   }
 };
 

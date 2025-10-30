@@ -3,7 +3,7 @@
     "username": "admin",
     "password": "Simplify123",
     "database": "simplify",
-    "host": "simplify.ctqm2wowgbhs.eu-north-1.rds.amazonaws.com",
+    "host": "simplify.c5q40kaasl5k.eu-west-1.rds.amazonaws.com",
     "dialect": "mysql"
   },
   "test": {
@@ -17,7 +17,7 @@
     "username": "admin",
     "password": "Simplify123",
     "database": "simplify",
-    "host": "simplify.ctqm2wowgbhs.eu-north-1.rds.amazonaws.com",
+    "host": "simplify.c5q40kaasl5k.eu-west-1.rds.amazonaws.com",
     "dialect": "mysql"
   }
 }
